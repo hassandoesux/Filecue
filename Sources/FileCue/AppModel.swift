@@ -78,6 +78,16 @@ final class AppModel {
         let defaults = UserDefaults.standard
         self.viewMode = ViewMode(rawValue: defaults.string(forKey: "viewMode") ?? "") ?? .grid
         self.showPreview = defaults.object(forKey: "showPreview") as? Bool ?? true
+        // Launch arguments used by the screenshot job, e.g. `-FileCueStartFolder /path`.
+        if let start = defaults.string(forKey: "FileCueStartFolder") {
+            destination = .folder(.folder(path: start))
+        }
+        if let query = defaults.string(forKey: "FileCueStartSearch") {
+            searchText = query
+        }
+        if let select = defaults.string(forKey: "FileCueSelect") {
+            selection = [URL(fileURLWithPath: select)]
+        }
         rebuildIndex()
     }
 

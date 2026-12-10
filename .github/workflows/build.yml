@@ -34,3 +34,14 @@ jobs:
           name: FileCue-app
           path: build/FileCue.zip
           retention-days: 30
+
+      - name: Screenshots with demo folders
+        continue-on-error: true
+        run: scripts/ci-screenshots.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: build/screenshots
+          retention-days: 14

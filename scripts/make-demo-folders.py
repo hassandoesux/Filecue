@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Creates demo folders and a FileCue library for screenshots.
+
+Usage: make-demo-folders.py <demo root>
+Writes ~/Library/Application Support/FileCue/library.json pointing at
+<demo root>/Work, <demo root>/Personal and <demo root>/Downloads.
+"""
+import json, math, os, struct, sys, time, uuid, zlib, subprocess
+
+root = os.path.abspath(sys.argv[1])
+
+def png(path, w, h, top, bottom, hill):
+    """A small landscape: sky gradient, a sun and a rolling hill."""
+    rows = []
+    sun = (int(w * 0.72), int(h * 0.3), int(h * 0.09))
+    for y in range(h):
+        t = y / (h - 1)
+        sky = tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3))
+        row = bytearray(b"\x00")
+        horizon = []
+        for x in range(w):
+            hy = h * 0.62 + h * 0.08 * math.sin(x / w * 5.2)
+            if y > hy:
+                c = hill
+            elif (x - sun[0]) ** 2 + (y - sun[1]) ** 2 < sun[2] ** 2:
+                c = (250, 238, 200)
+            else:
+                c = sky
+            row += bytes(c)
+        rows.append(bytes(row))
+    raw = b"".join(rows)
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n")
+        f.write(chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)))
+        f.write(chunk(b"IDAT", zlib.compress(raw, 6)))
+        f.write(chunk(b"IEND", b""))
+
+def text_doc(path, body):
+    """A PDF if cupsfilter can make one, else plain text."""
+    txt = path.rsplit(".", 1)[0] + ".txt"
+    with open(txt, "w") as f:
+        f.write(body)
+    if path.endswith(".pdf"):
+        try:
+            with open(path, "wb") as out:
+                subprocess.run(["cupsfilter", txt], stdout=out, stderr=subprocess.DEVNULL, check=True, timeout=30)
+            os.remove(txt)
+            return path
+        except Exception:
+            if os.path.exists(path):
+                os.remove(path)
+            return txt
+    if path.endswith(".rtf") or path.endswith(".docx"):
+        fmt = path.rsplit(".", 1)[1]
+        try:
+            subprocess.run(["textutil", "-convert", fmt, txt, "-output", path], check=True, timeout=30,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            os.remove(txt)
+            return path
+        except Exception:
+            return txt
+    return txt
+
+def age(path, days):
+    t = time.time() - days * 86400
+    os.utime(path, (t, t))
+
+palettes = [
+    ((236, 196, 160), (250, 226, 200), (150, 186, 150)),
+    ((70, 80, 140), (150, 150, 200), (40, 50, 90)),
+    ((150, 180, 230), (210, 220, 245), (110, 120, 170)),
+    ((240, 200, 210), (250, 230, 230), (190, 140, 160)),
+    ((180, 215, 190), (225, 240, 228), (90, 140, 110)),
+]
+
+plan = {
+    "Work/Offsite": [("Lisbon day %d.png" % i, i % 5, i * 0.6) for i in range(1, 9)],
+    "Work/Invoices": [("Invoice %d - Northwind.pdf" % n, None, d) for n, d in [(1041, 2), (1040, 5), (1039, 9), (1038, 21), (1037, 40)]],
+    "Work/Decks": [("Q4 roadmap.pdf", None, 1.2), ("Brand refresh.pdf", None, 3), ("Hiring plan.docx", None, 12)],
+    "Work/Hiring": [("Candidate notes.rtf", None, 15), ("Interview loop.docx", None, 50)],
+    "Work": [("Team offsite agenda.docx", None, 0.3), ("Budget 2027.rtf", None, 4)],
+    "Personal/Taxes": [("Tax return 2025.pdf", None, 200), ("Receipts.rtf", None, 33)],
+    "Personal/Photos": [("Beach %d.png" % i, (i + 2) % 5, 60 + i) for i in range(1, 5)],
+    "Personal": [("Résumé.docx", None, 70)],
+    "Downloads": [("Northwind statement.pdf", None, 0.1), ("Wallpaper.png", 2, 6), ("Lease agreement.pdf", None, 25)],
+}
+
+for folder, files in plan.items():
+    os.makedirs(os.path.join(root, folder), exist_ok=True)
+    for name, pal, days in files:
+        path = os.path.join(root, folder, name)
+        if name.endswith(".png"):
+            top, bottom, hill = palettes[pal]
+            png(path, 480, 360, top, bottom, hill)
+        else:
+            path = text_doc(path, "%s\n\nDemo file for FileCue screenshots.\n" % name)
+        age(path, days)
+
+support = os.path.expanduser("~/Library/Application Support/FileCue")
+os.makedirs(support, exist_ok=True)
+library = {
+    "roots": [
+        {"id": str(uuid.uuid4()).upper(), "path": os.path.join(root, "Work"), "name": "Work", "color": "mist"},
+        {"id": str(uuid.uuid4()).upper(), "path": os.path.join(root, "Personal"), "name": "Personal", "color": "butter"},
+        {"id": str(uuid.uuid4()).upper(), "path": os.path.join(root, "Downloads"), "name": "Downloads", "color": "mint"},
+    ],
+    "saved": [
+        {"id": str(uuid.uuid4()).upper(), "path": os.path.join(root, "Work/Invoices"), "name": "Invoices", "color": "mist"},
+        {"id": str(uuid.uuid4()).upper(), "path": os.path.join(root, "Work/Offsite"), "name": "Offsite", "color": "butter"},
+        {"id": str(uuid.uuid4()).upper(), "path": os.path.join(root, "Personal/Taxes"), "name": "Taxes", "color": "blush"},
+    ],
+}
+with open(os.path.join(support, "library.json"), "w") as f:
+    json.dump(library, f, indent=2)
+print("demo folders in", root)
