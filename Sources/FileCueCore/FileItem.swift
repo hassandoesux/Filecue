@@ -90,14 +90,15 @@ public struct FolderSummary: Equatable, Sendable {
 
 public enum DirectoryLister {
     /// The folder's visible contents, sorted by name the way Finder sorts.
-    public static func list(_ url: URL) throws -> [FileItem] {
+    public static func list(_ url: URL, includeHidden: Bool = false) throws -> [FileItem] {
         let fm = FileManager.default
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { throw ListingError.missing }
         guard isDir.boolValue else { throw ListingError.notAFolder }
         do {
             let urls = try fm.contentsOfDirectory(
-                at: url, includingPropertiesForKeys: FileItem.resourceKeys, options: [.skipsHiddenFiles])
+                at: url, includingPropertiesForKeys: FileItem.resourceKeys,
+                options: includeHidden ? FileManager.DirectoryEnumerationOptions() : [.skipsHiddenFiles])
             return urls.map(FileItem.init(url:)).sorted {
                 $0.name.localizedStandardCompare($1.name) == .orderedAscending
             }
@@ -107,19 +108,19 @@ public enum DirectoryLister {
     }
 
     /// Only the subfolders, for the sidebar tree.
-    public static func subfolders(of url: URL) -> [URL] {
+    public static func subfolders(of url: URL, includeHidden: Bool = false) -> [URL] {
         let urls = (try? FileManager.default.contentsOfDirectory(
             at: url, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey],
-            options: [.skipsHiddenFiles])) ?? []
+            options: includeHidden ? FileManager.DirectoryEnumerationOptions() : [.skipsHiddenFiles])) ?? []
         return urls
             .filter(\.isFolder)
             .map { URL.folder(path: $0.plainPath) }
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
 
-    public static func summary(of url: URL) -> FolderSummary {
+    public static func summary(of url: URL, includeHidden: Bool = false) -> FolderSummary {
         var summary = FolderSummary()
-        for item in (try? list(url)) ?? [] {
+        for item in (try? list(url, includeHidden: includeHidden)) ?? [] {
             switch item.category {
             case .folder: summary.folders += 1
             case .image: summary.images += 1

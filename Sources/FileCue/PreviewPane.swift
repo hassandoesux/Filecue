@@ -78,10 +78,11 @@ struct PreviewContent: View {
         }
         .task {
             let target = self.url
+            let includeHidden = model.showHiddenFiles
             let loaded = await Task.detached { FileItem(url: target) }.value
             item = loaded
             if loaded.isDirectory {
-                summary = await Task.detached { DirectoryLister.summary(of: target) }.value
+                summary = await Task.detached { DirectoryLister.summary(of: target, includeHidden: includeHidden) }.value
             }
         }
     }

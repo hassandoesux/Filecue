@@ -62,10 +62,11 @@ struct SavedRow: View {
         } icon: {
             MiniFolder(color: pin.color)
         }
-        .badge(count.map { Text($0.formatted()) })
+        .badge(model.showSidebarCounts ? count.map { Text($0.formatted()) } : nil)
         .task(id: model.reloadToken) {
             let url = pin.url
-            count = await Task.detached { (try? DirectoryLister.list(url))?.count }.value
+            let includeHidden = model.showHiddenFiles
+            count = await Task.detached { (try? DirectoryLister.list(url, includeHidden: includeHidden))?.count }.value
         }
         .contextMenu {
             Button("Remove from Saved") { model.toggleSaved(pin.url) }
@@ -108,7 +109,8 @@ struct FolderTreeRow: View {
         }
         .task(id: model.reloadToken) {
             let folder = self.url
-            subfolders = await Task.detached { DirectoryLister.subfolders(of: folder) }.value
+            let includeHidden = model.showHiddenFiles
+            subfolders = await Task.detached { DirectoryLister.subfolders(of: folder, includeHidden: includeHidden) }.value
         }
         .onChange(of: model.currentFolder) { _, folder in
             // Open the tree down to the folder being shown.
@@ -137,7 +139,7 @@ struct FolderTreeRow: View {
     }
 
     private var rootBadge: Text? {
-        guard let root, model.indexStatus == .ready else { return nil }
+        guard let root, model.showSidebarCounts, model.indexStatus == .ready else { return nil }
         return Text(model.index.fileCount(in: root.id).formatted())
     }
 }

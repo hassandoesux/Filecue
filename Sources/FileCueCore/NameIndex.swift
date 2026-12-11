@@ -84,6 +84,8 @@ public struct NameIndex: Sendable {
 
     public static func build(
         roots: [Place],
+        includeHidden: Bool = false,
+        skipping skippedNames: Set<String> = NameIndex.skippedFolderNames,
         limit: Int = 500_000,
         cancel: CancelToken? = nil,
         progress: ((Int) -> Void)? = nil
@@ -95,7 +97,9 @@ public struct NameIndex: Sendable {
         rootLoop: for root in roots {
             guard let enumerator = FileManager.default.enumerator(
                 at: root.url, includingPropertiesForKeys: keys,
-                options: [.skipsHiddenFiles, .skipsPackageDescendants],
+                options: includeHidden
+                    ? FileManager.DirectoryEnumerationOptions([.skipsPackageDescendants])
+                    : [.skipsHiddenFiles, .skipsPackageDescendants],
                 errorHandler: { _, _ in true }
             ) else { continue }
 
@@ -104,7 +108,7 @@ public struct NameIndex: Sendable {
                 let values = try? url.resourceValues(forKeys: Set(keys))
                 let isFolder = values?.isDirectory == true && values?.isPackage != true
                 let name = url.lastPathComponent
-                if isFolder && skippedFolderNames.contains(name) {
+                if isFolder && skippedNames.contains(name) {
                     enumerator.skipDescendants()
                     continue
                 }

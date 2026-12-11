@@ -149,6 +149,14 @@ final class ListingAndIndexTests: XCTestCase {
         XCTAssertEqual(index.search("invoice 10").first?.entry.name, "Invoice 10.pdf")
     }
 
+    func testHiddenFilesAndDependencyFoldersCanBeIncluded() throws {
+        XCTAssertTrue(try DirectoryLister.list(temp, includeHidden: true).contains { $0.name == ".hidden" })
+        let index = NameIndex.build(roots: [Place(url: temp, color: .mist)], includeHidden: true, skipping: [])
+        let names = Set(index.entries.map(\.name))
+        XCTAssertTrue(names.contains(".hidden"))
+        XCTAssertTrue(names.contains("index.js"))
+    }
+
     func testCancelledBuildStopsEarly() {
         let token = CancelToken()
         token.cancel()

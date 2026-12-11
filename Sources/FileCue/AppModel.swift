@@ -18,6 +18,81 @@ enum ViewMode: String, CaseIterable {
     case grid, list
 }
 
+enum Theme: String, CaseIterable, Identifiable {
+    case system, light, dark
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .system: return "Match System"
+        case .light: return "Light"
+        case .dark: return "Dark"
+        }
+    }
+
+    var appearance: NSAppearance? {
+        switch self {
+        case .system: return nil
+        case .light: return NSAppearance(named: .aqua)
+        case .dark: return NSAppearance(named: .darkAqua)
+        }
+    }
+}
+
+enum IconSize: String, CaseIterable, Identifiable {
+    case small, medium, large
+    var id: Self { self }
+    var title: String { rawValue.capitalized }
+
+    /// Thumbnail side in the grid.
+    var side: CGFloat {
+        switch self {
+        case .small: return 64
+        case .medium: return 88
+        case .large: return 124
+        }
+    }
+}
+
+enum StartScreen: String, CaseIterable, Identifiable {
+    case home, lastFolder
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .home: return "Home"
+        case .lastFolder: return "The last folder you had open"
+        }
+    }
+}
+
+/// Stored preferences. Each key is read once at launch and written on change.
+private enum Pref {
+    static let theme = "theme"
+    static let iconSize = "iconSize"
+    static let startScreen = "startScreen"
+    static let lastFolder = "lastFolder"
+    static let showExtensions = "showExtensions"
+    static let showHiddenFiles = "showHiddenFiles"
+    static let foldersFirst = "foldersFirst"
+    static let animateFolders = "animateFolders"
+    static let showSidebarCounts = "showSidebarCounts"
+    static let skipDependencyFolders = "skipDependencyFolders"
+    static let searchIncludesFolders = "searchIncludesFolders"
+
+    static func bool(_ key: String, _ fallback: Bool) -> Bool {
+        UserDefaults.standard.object(forKey: key) as? Bool ?? fallback
+    }
+
+    static func value<T: RawRepresentable>(_ key: String, _ fallback: T) -> T where T.RawValue == String {
+        UserDefaults.standard.string(forKey: key).flatMap(T.init(rawValue:)) ?? fallback
+    }
+
+    static func set(_ value: Any?, _ key: String) {
+        UserDefaults.standard.set(value, forKey: key)
+    }
+}
+
 enum SidebarItem: Hashable {
     case home, recent
     case saved(UUID)
@@ -56,6 +131,39 @@ final class AppModel {
         didSet { UserDefaults.standard.set(showPreview, forKey: "showPreview") }
     }
 
+    // MARK: Preferences (Settings window)
+
+    var theme: Theme {
+        didSet { Pref.set(theme.rawValue, Pref.theme); applyTheme() }
+    }
+    var iconSize: IconSize {
+        didSet { Pref.set(iconSize.rawValue, Pref.iconSize) }
+    }
+    var startScreen: StartScreen {
+        didSet { Pref.set(startScreen.rawValue, Pref.startScreen) }
+    }
+    var showExtensions: Bool {
+        didSet { Pref.set(showExtensions, Pref.showExtensions) }
+    }
+    var showHiddenFiles: Bool {
+        didSet { Pref.set(showHiddenFiles, Pref.showHiddenFiles); refresh() }
+    }
+    var foldersFirst: Bool {
+        didSet { Pref.set(foldersFirst, Pref.foldersFirst) }
+    }
+    var animateFolders: Bool {
+        didSet { Pref.set(animateFolders, Pref.animateFolders) }
+    }
+    var showSidebarCounts: Bool {
+        didSet { Pref.set(showSidebarCounts, Pref.showSidebarCounts) }
+    }
+    var skipDependencyFolders: Bool {
+        didSet { Pref.set(skipDependencyFolders, Pref.skipDependencyFolders); rebuildIndex() }
+    }
+    var searchIncludesFolders: Bool {
+        didSet { Pref.set(searchIncludesFolders, Pref.searchIncludesFolders) }
+    }
+
     var selection: Set<URL> = []
     /// The toolbar search field. When it has text, the window shows results.
     var searchText = ""
@@ -78,6 +186,20 @@ final class AppModel {
         let defaults = UserDefaults.standard
         self.viewMode = ViewMode(rawValue: defaults.string(forKey: "viewMode") ?? "") ?? .grid
         self.showPreview = defaults.object(forKey: "showPreview") as? Bool ?? true
+        self.theme = Pref.value(Pref.theme, Theme.system)
+        self.iconSize = Pref.value(Pref.iconSize, IconSize.medium)
+        self.startScreen = Pref.value(Pref.startScreen, StartScreen.home)
+        self.showExtensions = Pref.bool(Pref.showExtensions, true)
+        self.showHiddenFiles = Pref.bool(Pref.showHiddenFiles, false)
+        self.foldersFirst = Pref.bool(Pref.foldersFirst, true)
+        self.animateFolders = Pref.bool(Pref.animateFolders, true)
+        self.showSidebarCounts = Pref.bool(Pref.showSidebarCounts, true)
+        self.skipDependencyFolders = Pref.bool(Pref.skipDependencyFolders, true)
+        self.searchIncludesFolders = Pref.bool(Pref.searchIncludesFolders, true)
+        if startScreen == .lastFolder, let last = defaults.string(forKey: Pref.lastFolder),
+           library.root(containingPath: last) != nil, FileManager.default.fileExists(atPath: last) {
+            destination = .folder(.folder(path: last))
+        }
         // Launch arguments used by the screenshot job, e.g. `-FileCueStartFolder /path`.
         if let start = defaults.string(forKey: "FileCueStartFolder") {
             destination = .folder(.folder(path: start))
@@ -113,6 +235,45 @@ final class AppModel {
         forwardStack.removeAll()
         destination = target
         selection = []
+        rememberFolder()
+    }
+
+    private func rememberFolder() {
+        if let folder = currentFolder { Pref.set(folder.plainPath, Pref.lastFolder) }
+    }
+
+    /// Puts the window in light, dark or the system's appearance.
+    func applyTheme() {
+        NSApplication.shared.appearance = theme.appearance
+    }
+
+    /// Settings back to how FileCue first opens. Folders are kept.
+    func resetPreferences() {
+        theme = .system
+        iconSize = .medium
+        startScreen = .home
+        viewMode = .grid
+        showPreview = true
+        showExtensions = true
+        foldersFirst = true
+        animateFolders = true
+        showSidebarCounts = true
+        searchIncludesFolders = true
+        if showHiddenFiles { showHiddenFiles = false }
+        if !skipDependencyFolders { skipDependencyFolders = true }
+    }
+
+    /// A file's name as shown, without its extension if that's turned off.
+    func label(_ name: String, isFolder: Bool) -> String {
+        guard !showExtensions, !isFolder else { return name }
+        let stem = (name as NSString).deletingPathExtension
+        return stem.isEmpty ? name : stem
+    }
+
+    /// Folders before files when that's turned on; otherwise the order given.
+    func arranged(_ items: [FileItem]) -> [FileItem] {
+        guard foldersFirst else { return items }
+        return items.filter(\.isDirectory) + items.filter { !$0.isDirectory }
     }
 
     func goBack() {
@@ -121,6 +282,7 @@ final class AppModel {
         destination = previous
         selection = []
         searchText = ""
+        rememberFolder()
     }
 
     func goForward() {
@@ -129,6 +291,7 @@ final class AppModel {
         destination = next
         selection = []
         searchText = ""
+        rememberFolder()
     }
 
     /// Up to the enclosing folder, but not above the folder that was added.
@@ -327,6 +490,8 @@ final class AppModel {
         let cancel = CancelToken()
         indexCancel = cancel
         let roots = library.roots
+        let includeHidden = showHiddenFiles
+        let skipped = skipDependencyFolders ? NameIndex.skippedFolderNames : []
         guard !roots.isEmpty else {
             index = .empty
             busyFolders = []
@@ -337,7 +502,9 @@ final class AppModel {
         indexStatus = .reading(0)
         Task {
             let result = await Task.detached(priority: .utility) {
-                let built = NameIndex.build(roots: roots, cancel: cancel) { count in
+                let built = NameIndex.build(
+                    roots: roots, includeHidden: includeHidden, skipping: skipped, cancel: cancel
+                ) { count in
                     Task { @MainActor [weak self] in
                         if !cancel.isCancelled { self?.indexStatus = .reading(count) }
                     }
@@ -354,8 +521,10 @@ final class AppModel {
 
     func search(_ query: String, limit: Int) async -> [SearchHit] {
         let snapshot = self.index
+        let includeFolders = searchIncludesFolders
         return await Task.detached(priority: .userInitiated) {
-            snapshot.search(query, limit: limit)
+            let hits = snapshot.search(query, limit: includeFolders ? limit : limit * 4)
+            return Array((includeFolders ? hits : hits.filter { !$0.entry.isDirectory }).prefix(limit))
         }.value
     }
 }

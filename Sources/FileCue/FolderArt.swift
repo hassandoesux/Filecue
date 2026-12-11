@@ -20,6 +20,18 @@ struct FolderBackShape: Shape {
     }
 }
 
+private struct AnimatesFoldersKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    /// Off when the person turns off folder animations in Settings.
+    var animatesFolders: Bool {
+        get { self[AnimatesFoldersKey.self] }
+        set { self[AnimatesFoldersKey.self] = newValue }
+    }
+}
+
 /// A folder drawn in the Paper & Sky style. When open, the front tips forward
 /// and the papers inside rise, like the hover state in the design.
 struct FolderArt: View {
@@ -27,7 +39,9 @@ struct FolderArt: View {
     var isOpen = false
     var showsPapers = true
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.animatesFolders) private var animatesFolders
+    private var reduceMotion: Bool { systemReduceMotion || !animatesFolders }
 
     var body: some View {
         GeometryReader { geo in

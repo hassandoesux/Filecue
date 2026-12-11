@@ -11,6 +11,16 @@ struct FileCueApp: App {
         Window("FileCue", id: "main") {
             RootView()
                 .environment(model)
+                .environment(\.animatesFolders, model.animateFolders)
+                .onAppear {
+                    model.applyTheme()
+                    // Used by the screenshot job: `-FileCueOpenSettings YES -settingsTab appearance`.
+                    if UserDefaults.standard.bool(forKey: "FileCueOpenSettings") {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+                        }
+                    }
+                }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                     // Pick up changes made in Finder while FileCue was in the background.
                     model.reloadListings()
@@ -23,6 +33,7 @@ struct FileCueApp: App {
         Settings {
             SettingsView()
                 .environment(model)
+                .environment(\.animatesFolders, model.animateFolders)
         }
     }
 }

@@ -187,7 +187,7 @@ struct MatchDropdown: View {
                         HStack(spacing: 10) {
                             FileIcon(url: hit.entry.url, isFolder: hit.entry.isDirectory,
                                      color: model.color(for: hit.entry.url), size: 18)
-                            Text(hit.entry.name)
+                            Text(model.label(hit.entry.name, isFolder: hit.entry.isDirectory))
                                 .foregroundStyle(Palette.ink)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
@@ -350,7 +350,7 @@ struct RecentTile: View {
                     .frame(height: 112)
                     .background(RoundedRectangle(cornerRadius: 8).fill(Palette.surface2))
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(isHovering ? Palette.lineStrong.opacity(0.5) : .clear))
-                Text(entry.name)
+                Text(model.label(entry.name, isFolder: false))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)

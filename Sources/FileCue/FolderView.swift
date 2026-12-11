@@ -38,7 +38,7 @@ struct FolderView: View {
             VStack(spacing: 0) {
                 FolderHeader(url: url, items: items)
                 switch model.viewMode {
-                case .grid: FolderGridView(items: items, color: model.color(for: url))
+                case .grid: FolderGridView(items: model.arranged(items), color: model.color(for: url))
                 case .list: FolderListView(items: items, color: model.color(for: url))
                 }
             }
@@ -48,9 +48,10 @@ struct FolderView: View {
     @MainActor
     private func load() async {
         let folder = self.url
+        let includeHidden = model.showHiddenFiles
         let result = await Task.detached(priority: .userInitiated) { () -> Result<[FileItem], ListingError> in
             do {
-                return .success(try DirectoryLister.list(folder))
+                return .success(try DirectoryLister.list(folder, includeHidden: includeHidden))
             } catch let error as ListingError {
                 return .failure(error)
             } catch {
@@ -104,13 +105,19 @@ struct FolderGridView: View {
     @Environment(AppModel.self) private var model
     @FocusState private var isFocused: Bool
 
-    private let columns = [GridItem(.adaptive(minimum: 132, maximum: 168), spacing: 16, alignment: .top)]
+    private var columns: [GridItem] {
+        let side = model.iconSize.side
+        return [GridItem(.adaptive(minimum: side + 44, maximum: side + 80), spacing: 16, alignment: .top)]
+    }
 
     var body: some View {
         ScrollView {
             LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
                 ForEach(items) { item in
-                    GridTile(item: item, color: color, isSelected: model.selection.contains(item.url))
+                    GridTile(
+                        item: item, title: model.label(item.name, isFolder: item.isDirectory),
+                        color: color, side: model.iconSize.side,
+                        isSelected: model.selection.contains(item.url))
                         .onTapGesture(count: 2) { model.open(item.url) }
                         .simultaneousGesture(TapGesture().onEnded {
                             model.select(item.url, extending: NSEvent.modifierFlags.contains(.command))
@@ -154,7 +161,9 @@ struct FolderGridView: View {
 
 struct GridTile: View {
     let item: FileItem
+    let title: String
     let color: FolderColor
+    var side: CGFloat = 88
     let isSelected: Bool
     @State private var isHovering = false
 
@@ -163,16 +172,16 @@ struct GridTile: View {
             Group {
                 if item.isDirectory {
                     FolderArt(color: color, isOpen: isHovering || isSelected)
-                        .frame(width: 92)
+                        .frame(width: side * 1.05)
                 } else {
-                    FileThumbnail(url: item.url, side: 88)
+                    FileThumbnail(url: item.url, side: side)
                 }
             }
-            .frame(width: 112, height: 96)
+            .frame(width: side + 24, height: side + 8)
             .padding(6)
             .background(RoundedRectangle(cornerRadius: 10).fill(isSelected ? Palette.mist : .clear))
 
-            Text(item.name)
+            Text(title)
                 .font(.system(size: 12))
                 .foregroundStyle(isSelected ? Color.white : Palette.ink)
                 .lineLimit(2)
@@ -207,11 +216,11 @@ struct FolderListView: View {
 
     var body: some View {
         @Bindable var model = model
-        Table(items.sorted(using: sortOrder), selection: $model.selection, sortOrder: $sortOrder) {
+        Table(model.arranged(items.sorted(using: sortOrder)), selection: $model.selection, sortOrder: $sortOrder) {
             TableColumn("Name", value: \.name, comparator: .localizedStandard) { item in
                 HStack(spacing: 8) {
                     FileIcon(url: item.url, isFolder: item.isDirectory, color: color, size: 18)
-                    Text(item.name).lineLimit(1).truncationMode(.middle)
+                    Text(model.label(item.name, isFolder: item.isDirectory)).lineLimit(1).truncationMode(.middle)
                 }
                 .draggableFile(item.url)
             }

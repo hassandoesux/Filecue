@@ -14,6 +14,11 @@ Nothing leaves your Mac. FileCue reads only the folders you add.
 - **Search by name** from the toolbar or the Ask Cue bar. It ignores case and accents, ranks the best matches first, and shows where each file lives.
 - **Recent**: files changed most recently across all your folders.
 - Clear messages when macOS hasn't given access to a folder or a folder has moved.
+- **Settings** (⌘,):
+  - **General**: open to Home or the last folder, grid or list, preview pane, folders above files, file extensions, hidden files, reset.
+  - **Appearance**: Match System, Light or Dark theme; small, medium or large icons; folder hover animation; sidebar counts.
+  - **Folders**: colours and removing folders.
+  - **Search**: include folders, skip code dependency folders, read folders again.
 
 ## Run it
 

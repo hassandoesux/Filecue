@@ -2,18 +2,234 @@ import FileCueCore
 import SwiftUI
 
 struct SettingsView: View {
+    @AppStorage("settingsTab") private var tab = "general"
+
     var body: some View {
-        TabView {
-            FoldersSettings()
-                .tabItem { Label("Folders", systemImage: "folder") }
+        TabView(selection: $tab) {
             GeneralSettings()
                 .tabItem { Label("General", systemImage: "gearshape") }
+                .tag("general")
+            AppearanceSettings()
+                .tabItem { Label("Appearance", systemImage: "paintpalette") }
+                .tag("appearance")
+            FoldersSettings()
+                .tabItem { Label("Folders", systemImage: "folder") }
+                .tag("folders")
+            SearchSettings()
+                .tabItem { Label("Search", systemImage: "magnifyingglass") }
+                .tag("search")
             AboutSettings()
                 .tabItem { Label("About", systemImage: "info.circle") }
+                .tag("about")
         }
-        .frame(width: 580, height: 400)
+        .frame(width: 600)
     }
 }
+
+// MARK: - General
+
+struct GeneralSettings: View {
+    @Environment(AppModel.self) private var model
+    @State private var confirmReset = false
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section {
+                Picker("Open FileCue to", selection: $model.startScreen) {
+                    ForEach(StartScreen.allCases) { Text($0.title).tag($0) }
+                }
+                Picker("Show folders as", selection: $model.viewMode) {
+                    Text("Grid").tag(ViewMode.grid)
+                    Text("List").tag(ViewMode.list)
+                }
+                Toggle("Show the preview pane", isOn: $model.showPreview)
+            }
+            Section {
+                Toggle("Keep folders above files", isOn: $model.foldersFirst)
+                Toggle("Show file extensions", isOn: $model.showExtensions)
+                Toggle(isOn: $model.showHiddenFiles) {
+                    Text("Show hidden files")
+                    Text("Files whose names start with a dot, like .env. Finder hides them too.")
+                }
+            }
+            Section {
+                HStack {
+                    Spacer()
+                    Button("Reset All Settings…") { confirmReset = true }
+                }
+            } footer: {
+                Text("Resetting keeps your folders. Only these preferences go back to how FileCue first opens.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Palette.inkMuted)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(height: 420)
+        .confirmationDialog("Reset all settings?", isPresented: $confirmReset) {
+            Button("Reset Settings", role: .destructive) { model.resetPreferences() }
+        } message: {
+            Text("Theme, icon size, view and search options go back to their defaults. Your folders stay as they are.")
+        }
+    }
+}
+
+// MARK: - Appearance
+
+struct AppearanceSettings: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section("Theme") {
+                HStack(spacing: 14) {
+                    ForEach(Theme.allCases) { theme in
+                        ThemeCard(theme: theme, isSelected: model.theme == theme) {
+                            model.theme = theme
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+            }
+            Section("Folders and files") {
+                Picker("Icon size", selection: $model.iconSize) {
+                    ForEach(IconSize.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                IconSizePreview(side: model.iconSize.side)
+                Toggle(isOn: $model.animateFolders) {
+                    Text("Open folders on hover")
+                    Text("Folders tip open when the pointer is over them. Off when Reduce Motion is on in System Settings.")
+                }
+            }
+            Section("Sidebar") {
+                Toggle("Show file counts next to folders", isOn: $model.showSidebarCounts)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(height: 520)
+    }
+}
+
+/// A small window sketch in light, dark, or split for Match System.
+struct ThemeCard: View {
+    let theme: Theme
+    let isSelected: Bool
+    let choose: () -> Void
+
+    var body: some View {
+        Button(action: choose) {
+            VStack(spacing: 8) {
+                ZStack {
+                    switch theme {
+                    case .light: WindowSketch(dark: false)
+                    case .dark: WindowSketch(dark: true)
+                    case .system:
+                        WindowSketch(dark: false)
+                            .overlay(alignment: .trailing) {
+                                WindowSketch(dark: true)
+                                    .mask(alignment: .trailing) {
+                                        Rectangle().frame(width: 59)
+                                    }
+                            }
+                    }
+                }
+                .frame(width: 118, height: 76)
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9)
+                        .inset(by: -3)
+                        .strokeBorder(isSelected ? Palette.link : .clear, lineWidth: 3))
+                Text(theme.title)
+                    .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? Palette.ink : Palette.inkMuted)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+}
+
+/// A tiny FileCue window: sidebar, toolbar, and two folders.
+struct WindowSketch: View {
+    let dark: Bool
+
+    var body: some View {
+        let paper = Color(hex: dark ? 0x1C1B19 : 0xF5F3EF)
+        let surface = Color(hex: dark ? 0x252421 : 0xFFFFFF)
+        let line = Color(hex: dark ? 0x35322E : 0xE3DFD8)
+        let ink = Color(hex: dark ? 0x6F695F : 0xD6D2CB)
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 3) {
+                    ForEach([0xFF5F57, 0xFEBC2E, 0x28C840], id: \.self) { Circle().fill(Color(hex: UInt32($0))).frame(width: 4, height: 4) }
+                }
+                .padding(.bottom, 3)
+                ForEach(0..<4, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 1.5)
+                        .fill(i == 1 ? Color(hex: dark ? 0x2C3456 : 0xDDE2F8) : ink.opacity(0.6))
+                        .frame(width: 24, height: 4)
+                }
+                Spacer()
+            }
+            .padding(6)
+            .frame(width: 38)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(paper)
+            Rectangle().fill(line).frame(width: 1)
+            VStack(alignment: .leading, spacing: 8) {
+                RoundedRectangle(cornerRadius: 1.5).fill(ink).frame(width: 30, height: 4)
+                HStack(spacing: 8) {
+                    FolderArt(color: .mist, showsPapers: false).frame(width: 22)
+                    FolderArt(color: .butter, showsPapers: false).frame(width: 22)
+                    RoundedRectangle(cornerRadius: 2).fill(ink.opacity(0.5)).frame(width: 16, height: 18)
+                }
+                Spacer()
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(surface)
+        }
+        .environment(\.colorScheme, dark ? .dark : .light)
+    }
+}
+
+/// Shows the chosen grid size with one folder and one file.
+struct IconSizePreview: View {
+    let side: CGFloat
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 18) {
+            VStack(spacing: 4) {
+                FolderArt(color: .mist).frame(width: side * 1.05)
+                Text("Invoices").font(.system(size: 11)).foregroundStyle(Palette.ink)
+            }
+            VStack(spacing: 4) {
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Palette.surface)
+                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Palette.line))
+                    .overlay(alignment: .topLeading) {
+                        VStack(alignment: .leading, spacing: side * 0.06) {
+                            ForEach(0..<4, id: \.self) { i in
+                                Capsule().fill(Palette.line).frame(width: side * (i == 0 ? 0.42 : 0.55), height: max(2, side * 0.04))
+                            }
+                        }
+                        .padding(side * 0.1)
+                    }
+                    .frame(width: side * 0.78, height: side)
+                Text("Budget.pdf").font(.system(size: 11)).foregroundStyle(Palette.ink)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 150)
+        .animation(.snappy, value: side)
+    }
+}
+
+// MARK: - Folders
 
 struct FoldersSettings: View {
     @Environment(AppModel.self) private var model
@@ -71,11 +287,10 @@ struct FoldersSettings: View {
             HStack {
                 Button("Add Folder…") { model.addFolderWithPanel() }
                 Spacer()
-                Button("Read Folders Again") { model.refresh() }
-                    .help("Rebuild the list of file names used for search")
             }
         }
         .padding(20)
+        .frame(height: 400)
     }
 
     private func colorBinding(for root: Place) -> Binding<FolderColor> {
@@ -85,22 +300,57 @@ struct FoldersSettings: View {
     }
 }
 
-struct GeneralSettings: View {
+// MARK: - Search
+
+struct SearchSettings: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         @Bindable var model = model
         Form {
-            Picker("Show folders as", selection: $model.viewMode) {
-                Text("Grid").tag(ViewMode.grid)
-                Text("List").tag(ViewMode.list)
+            Section {
+                Toggle("Include folders in results", isOn: $model.searchIncludesFolders)
+                Toggle(isOn: $model.skipDependencyFolders) {
+                    Text("Skip code dependency folders")
+                    Text("Leaves out node_modules, Pods, DerivedData and similar folders, which are large and rarely what you're looking for.")
+                }
             }
-            Toggle("Show the preview pane", isOn: $model.showPreview)
+            Section {
+                LabeledContent("Files FileCue can search") {
+                    Text(statusText)
+                        .foregroundStyle(Palette.inkMuted)
+                }
+                HStack {
+                    Spacer()
+                    Button("Read Folders Again") { model.refresh() }
+                        .disabled(isReading)
+                }
+            } footer: {
+                Text("FileCue keeps a list of file names in memory to search by name. It's rebuilt when FileCue opens or your folders change, and it never leaves this Mac.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Palette.inkMuted)
+            }
         }
         .formStyle(.grouped)
-        .padding(8)
+        .frame(height: 360)
+    }
+
+    private var isReading: Bool {
+        if case .reading = model.indexStatus { return true }
+        return false
+    }
+
+    private var statusText: String {
+        switch model.indexStatus {
+        case .reading(let count): return "Reading… \(count.formatted()) so far"
+        case .idle, .ready:
+            let files = Formatters.files(model.index.fileCount)
+            return model.index.isTruncated ? "\(files) (limit reached)" : files
+        }
     }
 }
+
+// MARK: - About
 
 struct AboutSettings: View {
     private var version: String {
@@ -124,9 +374,12 @@ struct AboutSettings: View {
                 .foregroundStyle(Palette.inkMuted)
                 .multilineTextAlignment(.center)
                 .padding(.top, 4)
+            Link("Source code on GitHub", destination: URL(string: "https://github.com/hassandoesux/Filecue")!)
+                .font(.system(size: 12))
             PrivacyBadge()
                 .padding(.top, 6)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity)
+        .frame(height: 320)
     }
 }

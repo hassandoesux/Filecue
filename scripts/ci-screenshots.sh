@@ -26,6 +26,11 @@ shot 05-search -FileCueStartSearch invoice
 shot 06-home-dark -AppleInterfaceStyle Dark
 shot 07-work-grid-dark -AppleInterfaceStyle Dark -FileCueStartFolder "$DEMO/Work" -viewMode grid
 shot 08-missing-folder -FileCueStartFolder "$DEMO/Work/Gone"
+shot 10-settings-general -FileCueOpenSettings YES -settingsTab general
+shot 11-settings-appearance -FileCueOpenSettings YES -settingsTab appearance
+shot 12-settings-appearance-dark -FileCueOpenSettings YES -settingsTab appearance -theme dark
+shot 13-work-grid-large-dark -theme dark -iconSize large -FileCueStartFolder "$DEMO/Work" -viewMode grid
+shot 14-settings-search -FileCueOpenSettings YES -settingsTab search
 
 # First launch, before any folder is added.
 mv "$SUPPORT/library.json" "$SUPPORT/library.saved.json"

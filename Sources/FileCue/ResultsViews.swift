@@ -100,7 +100,7 @@ struct EntryTable: View {
             TableColumn("Name", value: \.name, comparator: .localizedStandard) { entry in
                 HStack(spacing: 8) {
                     FileIcon(url: entry.url, isFolder: entry.isDirectory, color: model.color(for: entry.url), size: 18)
-                    Text(entry.name).lineLimit(1).truncationMode(.middle)
+                    Text(model.label(entry.name, isFolder: entry.isDirectory)).lineLimit(1).truncationMode(.middle)
                 }
                 .draggableFile(entry.url)
             }
