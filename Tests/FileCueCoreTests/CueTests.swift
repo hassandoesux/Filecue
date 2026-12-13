@@ -56,6 +56,13 @@ final class RuleReaderTests: XCTestCase {
         XCTAssertEqual(q.keywords, ["lease", "agreement"])
     }
 
+    func testVerbsAreNotNameWords() {
+        let q = read("spreadsheets mentioning Lisbon that I downloaded")
+        XCTAssertEqual(q.kinds, [.spreadsheet])
+        XCTAssertEqual(q.mentions, ["Lisbon"])
+        XCTAssertTrue(q.keywords.isEmpty, "\(q.keywords)")
+    }
+
     func testQuotedPhrasesAreMentions() {
         let q = read("the doc that says \"phase 2\"")
         XCTAssertEqual(q.mentions, ["phase 2"])

@@ -243,6 +243,8 @@ public struct RuleReader: Sendable {
         "than", "too", "not", "no", "yes", "only", "maybe", "gave", "shared", "share", "used", "use",
         "called", "named", "name", "anything", "something", "somewhere", "last", "past", "next", "first",
         "says", "say", "said", "mentions", "mention", "mentioned", "contains", "containing",
+        "mentioning", "downloaded", "download", "uploaded", "upload", "received", "created", "opened",
+        "regarding", "related", "titled", "edit", "changed", "updated", "signed", "printed", "scanned",
     ]
 
     static let months: [String: Int] = [
