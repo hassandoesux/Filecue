@@ -36,6 +36,9 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            AIStatusRow()
+        }
         .dropDestination(for: URL.self) { urls, _ in
             let folders = urls.filter(\.isFolder)
             guard !folders.isEmpty else { return false }

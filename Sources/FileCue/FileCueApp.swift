@@ -12,6 +12,7 @@ struct FileCueApp: App {
             RootView()
                 .environment(model)
                 .environment(\.animatesFolders, model.animateFolders)
+                .task { await model.ai.refresh() }
                 .onAppear {
                     model.applyTheme()
                     // Used by the screenshot job: `-FileCueOpenSettings YES -settingsTab appearance`.
@@ -24,6 +25,7 @@ struct FileCueApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                     // Pick up changes made in Finder while FileCue was in the background.
                     model.reloadListings()
+                    Task { await model.ai.refresh() }
                 }
         }
         .defaultSize(width: 1240, height: 780)

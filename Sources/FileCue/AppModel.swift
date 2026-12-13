@@ -7,6 +7,8 @@ enum Destination: Hashable {
     case home
     case recent
     case folder(URL)
+    /// Ask Cue results for a description.
+    case cue(String)
 
     var showsPreview: Bool {
         if case .home = self { return false }
@@ -100,6 +102,19 @@ enum SidebarItem: Hashable {
     case folder(URL)
 }
 
+/// A description waiting for the person to read the Ask Cue introduction.
+struct PendingCue: Identifiable {
+    let id = UUID()
+    let text: String
+}
+
+/// What Ask Cue found for a reading of a description.
+struct CueOutcome {
+    var results: [CueResult]
+    var relaxation: CueRelaxation?
+    var sizes: [String: Int64]
+}
+
 enum IndexStatus: Equatable {
     case idle
     case reading(Int)
@@ -164,6 +179,19 @@ final class AppModel {
         didSet { Pref.set(searchIncludesFolders, Pref.searchIncludesFolders) }
     }
 
+    // MARK: Ask Cue
+
+    let ai = PrivateAI()
+    var aiMode: AIMode {
+        didSet { Pref.set(aiMode.rawValue, "aiMode"); cueCache.removeAll() }
+    }
+    /// Off once the person ticks "Don't show this again" in the introduction.
+    var cueIntroSeen: Bool {
+        didSet { Pref.set(cueIntroSeen, "cueIntroSeen") }
+    }
+    var pendingCue: PendingCue?
+    private var cueCache: [String: CueQuery] = [:]
+
     var selection: Set<URL> = []
     /// The toolbar search field. When it has text, the window shows results.
     var searchText = ""
@@ -196,6 +224,11 @@ final class AppModel {
         self.showSidebarCounts = Pref.bool(Pref.showSidebarCounts, true)
         self.skipDependencyFolders = Pref.bool(Pref.skipDependencyFolders, true)
         self.searchIncludesFolders = Pref.bool(Pref.searchIncludesFolders, true)
+        self.aiMode = Pref.value("aiMode", AIMode.privateAI)
+        self.cueIntroSeen = Pref.bool("cueIntroSeen", false)
+        if let cue = defaults.string(forKey: "FileCueStartCue") {
+            destination = .cue(cue)
+        }
         if startScreen == .lastFolder, let last = defaults.string(forKey: Pref.lastFolder),
            library.root(containingPath: last) != nil, FileManager.default.fileExists(atPath: last) {
             destination = .folder(.folder(path: last))
@@ -311,6 +344,7 @@ final class AppModel {
         switch destination {
         case .home: return .home
         case .recent: return .recent
+        case .cue: return nil
         case .folder(let url):
             let path = url.plainPath
             if let pin = library.saved.first(where: { $0.path == path }) { return .saved(pin.id) }
@@ -335,6 +369,7 @@ final class AppModel {
         switch destination {
         case .home: return [Crumb(name: "Home", url: nil)]
         case .recent: return [Crumb(name: "Recent", url: nil)]
+        case .cue: return [Crumb(name: "Ask Cue", url: nil)]
         case .folder(let url):
             guard let root = library.root(containing: url) else {
                 return [Crumb(name: url.lastPathComponent, url: url)]
@@ -471,6 +506,64 @@ final class AppModel {
 
     func setColor(_ color: FolderColor, for place: Place) {
         library.setColor(color, for: place.id)
+    }
+
+    // MARK: Ask Cue
+
+    /// Runs Ask Cue for a description, after the introduction the first time.
+    func ask(_ text: String) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        if !cueIntroSeen && aiMode == .privateAI {
+            pendingCue = PendingCue(text: text)
+        } else {
+            go(.cue(text))
+        }
+    }
+
+    func confirmIntro(_ pending: PendingCue, dontShowAgain: Bool) {
+        if dontShowAgain { cueIntroSeen = true }
+        pendingCue = nil
+        go(.cue(pending.text))
+    }
+
+    /// How Ask Cue reads a description: with private AI when it's ready, else with rules.
+    func interpret(_ text: String) async -> CueQuery {
+        if let cached = cueCache[text] { return cached }
+        let folders = CueMatcher.folderNames(index: index, library: library)
+        let rules = RuleReader(folderNames: folders).read(text)
+        guard aiMode == .privateAI, ai.status.isReady else { return rules }
+        do {
+            let query = try await ai.interpret(text, folders: folders, rules: rules)
+            cueCache[text] = query
+            return query
+        } catch OllamaClient.Failure.notRunning {
+            await ai.refresh()
+            return rules
+        } catch {
+            notice = "Private AI couldn't read that, so FileCue used simple rules instead."
+            return rules
+        }
+    }
+
+    /// Matches a reading against the folders, with Spotlight for words inside files.
+    func match(_ query: CueQuery) async -> CueOutcome {
+        let index = self.index
+        let library = self.library
+        return await Task.detached(priority: .userInitiated) {
+            let content = SpotlightSearch.hits(for: query, roots: library.roots.map(\.path))
+            let results = CueMatcher.match(query, in: index, library: library, content: content)
+            let relaxation = results.isEmpty
+                ? CueMatcher.relaxation(for: query, in: index, library: library, content: content)
+                : nil
+            var sizes: [String: Int64] = [:]
+            for result in results.prefix(300) where !result.entry.isDirectory {
+                if let size = try? result.entry.url.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                    sizes[result.entry.path] = Int64(size)
+                }
+            }
+            return CueOutcome(results: results, relaxation: relaxation, sizes: sizes)
+        }.value
     }
 
     // MARK: Index

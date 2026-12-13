@@ -35,6 +35,26 @@ jobs:
           path: build/FileCue.zip
           retention-days: 30
 
+      - name: Private AI (Ollama and the default model)
+        continue-on-error: true
+        run: |
+          brew install ollama
+          (ollama serve > /tmp/ollama.log 2>&1 &)
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:11434/api/tags >/dev/null && break; sleep 1; done
+          ollama pull qwen2.5:3b
+
+      - name: Ask Cue end to end
+        continue-on-error: true
+        run: |
+          python3 scripts/make-demo-folders.py "$HOME/FileCueDemo"
+          swift run cue-check --require-ai \
+            "invoices from Northwind" \
+            "photos from the Lisbon offsite" \
+            "the lease agreement I downloaded" \
+            "hiring documents in Work" \
+            "slides about the roadmap from this month" \
+            "spreadsheets mentioning Lisbon"
+
       - name: Screenshots with demo folders
         continue-on-error: true
         run: scripts/ci-screenshots.sh

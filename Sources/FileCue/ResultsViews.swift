@@ -23,6 +23,25 @@ struct SearchResultsView: View {
             .padding(.top, 18)
             .padding(.bottom, 10)
 
+            Button { model.ask(query) } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "sparkles").foregroundStyle(Palette.cue)
+                    Text("Ask Cue about “\(query)”").foregroundStyle(Palette.ink)
+                    Text("Finds files by what's in them, when and what kind.")
+                        .foregroundStyle(Palette.inkMuted)
+                    Spacer()
+                }
+                .font(.system(size: 12))
+                .padding(.horizontal, 12)
+                .frame(height: 32)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Palette.paper))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.line))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 24)
+            .padding(.bottom, 12)
+
             if !isSearching && hits.isEmpty {
                 MessageView(
                     systemImage: "magnifyingglass",
@@ -48,7 +67,7 @@ struct SearchResultsView: View {
         if case .reading = model.indexStatus { return "Still reading your folders, so some files may be missing." }
         if isSearching { return "Searching…" }
         let count = hits.count == 500 ? "500+" : hits.count.formatted()
-        return "\(count) matched by name. Describing files in everyday words comes with Ask Cue's private AI."
+        return "\(count) matched by name."
     }
 }
 

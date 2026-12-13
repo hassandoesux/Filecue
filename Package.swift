@@ -16,6 +16,11 @@ let package = Package(
             name: "FileCue",
             dependencies: ["FileCueCore"]
         ),
+        // Command-line check of Ask Cue against your folders and a running Ollama.
+        .executableTarget(
+            name: "cue-check",
+            dependencies: ["FileCueCore"]
+        ),
         .testTarget(
             name: "FileCueCoreTests",
             dependencies: ["FileCueCore"]

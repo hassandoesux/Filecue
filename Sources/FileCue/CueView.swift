@@ -1,0 +1,490 @@
+import FileCueCore
+import SwiftUI
+
+/// Ask Cue results: how the description was read, as removable filters, and the files that match.
+struct CueView: View {
+    let text: String
+    @Environment(AppModel.self) private var model
+
+    @State private var reading: CueQuery?
+    @State private var removed: [CueFilter.Part] = []
+    @State private var outcome: CueOutcome?
+    @State private var isMatching = false
+
+    private var query: CueQuery? {
+        reading.map { base in removed.reduce(base) { $0.removing($1) } }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            if model.aiMode == .privateAI && !model.ai.status.isReady && model.ai.status != .checking {
+                AISetupCard()
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 12)
+            }
+            if let query {
+                FilterChips(filters: query.filters()) { part in
+                    removed.append(part)
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 12)
+                Divider()
+                content(for: query)
+            } else {
+                ReadingView()
+            }
+            Divider()
+            footer
+        }
+        .task(id: "\(text)|\(model.ai.status.isReady)|\(model.aiMode.rawValue)") {
+            reading = nil
+            outcome = nil
+            removed = []
+            reading = await model.interpret(text)
+        }
+        .task(id: matchKey) {
+            guard let query else { return }
+            isMatching = true
+            let found = await model.match(query)
+            guard !Task.isCancelled else { return }
+            outcome = found
+            isMatching = false
+        }
+    }
+
+    private var matchKey: String {
+        guard let query else { return "" }
+        return "\(query.filters().map(\.label))|\(model.index.entries.count)|\(query.reader.rawValue)"
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("“\(text)”")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(2)
+            Text(reading == nil ? "Reading your request…" : "How FileCue read your request. Remove a filter to widen the results.")
+                .font(.system(size: 12))
+                .foregroundStyle(Palette.inkMuted)
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 18)
+        .padding(.bottom, 12)
+    }
+
+    @ViewBuilder
+    private func content(for query: CueQuery) -> some View {
+        if query.isEmpty {
+            MessageView(
+                systemImage: "text.magnifyingglass",
+                title: "Nothing to search for yet",
+                message: "Try naming a kind of file, a time, a person or a word from its name, like “invoices from last month”."
+            ) {
+                Button("Search by Name Instead") { model.searchText = text }
+            }
+        } else if let outcome {
+            if outcome.results.isEmpty {
+                NoMatchesView(query: query, relaxation: outcome.relaxation) { part in
+                    removed.append(part)
+                }
+            } else {
+                CueResultsTable(results: outcome.results, sizes: outcome.sizes)
+            }
+        } else {
+            ProgressView()
+                .controlSize(.small)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Palette.privateInk)
+            Text(privacyLine)
+                .font(.system(size: 12))
+                .foregroundStyle(Palette.privateInk)
+            Spacer()
+            if let outcome, query != nil {
+                Text(outcome.results.count == 1 ? "1 result" : "\(outcome.results.count.formatted()) results")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.inkMuted)
+            }
+        }
+        .padding(.horizontal, 24)
+        .frame(height: 36)
+        .background(Palette.paper)
+    }
+
+    private var privacyLine: String {
+        let fallback: CueQuery.Reader = model.aiMode == .privateAI && model.ai.status.isReady ? .privateAI : .rules
+        switch query?.reader ?? fallback {
+        case .privateAI: return "Handled on this Mac by private AI. Nothing was sent."
+        case .rules: return "Read on this Mac with simple rules, without AI. Nothing was sent."
+        }
+    }
+}
+
+struct ReadingView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(spacing: 14) {
+            ProgressView()
+                .controlSize(.regular)
+            Text("Reading your request…")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Palette.ink)
+            Button("Stop") { model.goBack() }
+                .keyboardShortcut(.cancelAction)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+struct FilterChips: View {
+    let filters: [CueFilter]
+    let remove: (CueFilter.Part) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(filters) { filter in
+                HStack(spacing: 6) {
+                    Text(filter.label)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(1)
+                    Button {
+                        withAnimation(.snappy) { remove(filter.part) }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(Palette.inkMuted)
+                            .frame(width: 16, height: 16)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Remove “\(filter.label)”")
+                    .accessibilityLabel("Remove \(filter.label)")
+                }
+                .padding(.leading, 11)
+                .padding(.trailing, 5)
+                .frame(height: 28)
+                .background(Capsule().fill(Palette.mist))
+                .transition(.scale(scale: 0.8).combined(with: .opacity))
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+struct NoMatchesView: View {
+    let query: CueQuery
+    let relaxation: CueRelaxation?
+    let remove: (CueFilter.Part) -> Void
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let count = query.filters().count
+        let title = count == 1 ? "No files match this filter" : "No files match all \(count == 2 ? "two" : count == 3 ? "three" : "\(count)") filters"
+        MessageView(systemImage: "line.3.horizontal.decrease.circle", title: title, message: message) {
+            if let relaxation {
+                Button("Remove “\(relaxation.filter.label)”") { remove(relaxation.filter.part) }
+                    .buttonStyle(.borderedProminent)
+            }
+            if query.folder != nil {
+                Button("Search All Folders") { remove(.folder) }
+            }
+        }
+    }
+
+    private var message: String {
+        var parts: [String] = []
+        if let relaxation {
+            let files = relaxation.count == 1 ? "1 file matches" : "\(relaxation.count.formatted()) files match"
+            parts.append("Without “\(relaxation.filter.label)”, \(files).")
+        }
+        parts.append("The file might also be in a folder FileCue can't read yet.")
+        return parts.joined(separator: " ")
+    }
+}
+
+struct CueResultsTable: View {
+    let results: [CueResult]
+    let sizes: [String: Int64]
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        Table(results, selection: $model.selection) {
+            TableColumn("Name") { result in
+                HStack(spacing: 10) {
+                    FileIcon(url: result.entry.url, isFolder: result.entry.isDirectory,
+                             color: model.color(for: result.entry.url), size: 22)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(model.label(result.entry.name, isFolder: result.entry.isDirectory))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        if let reason = result.reasons.first {
+                            Text(reason)
+                                .font(.system(size: 11))
+                                .foregroundStyle(Palette.inkMuted)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .padding(.vertical, 3)
+                .draggableFile(result.entry.url)
+            }
+            .width(min: 220, ideal: 340)
+            TableColumn("Folder") { result in
+                Text(model.location(ofParent: result.entry.parentPath))
+                    .foregroundStyle(Palette.inkMuted)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+            }
+            .width(min: 110, ideal: 200)
+            TableColumn("Size") { result in
+                Text(result.entry.isDirectory ? "--" : Formatters.size(sizes[result.entry.path]))
+                    .foregroundStyle(Palette.inkMuted)
+            }
+            .width(min: 60, ideal: 80)
+            TableColumn("Date Modified") { result in
+                Text(Formatters.date(result.entry.modified))
+                    .foregroundStyle(Palette.inkMuted)
+            }
+            .width(min: 110, ideal: 160)
+        }
+        .contextMenu(forSelectionType: URL.self) { urls in
+            ItemMenu(urls: Array(urls))
+        } primaryAction: { urls in
+            model.open(Array(urls))
+        }
+    }
+}
+
+/// Tells the person what private AI needs, with the one button that moves it along.
+struct AISetupCard: View {
+    var compact = false
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let ai = model.ai
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(Palette.cue)
+                .frame(width: 22)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title(ai.status))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
+                Text(message(ai.status, model: ai.model))
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+                if case .downloading(let done, let total) = ai.status {
+                    ProgressView(value: Double(done), total: Double(max(total, 1)))
+                        .progressViewStyle(.linear)
+                        .frame(maxWidth: 320)
+                }
+                HStack(spacing: 8) {
+                    switch ai.status {
+                    case .notInstalled:
+                        Button("Get Ollama") { ai.getOllama() }
+                            .buttonStyle(.borderedProminent)
+                        Button("Check Again") { Task { await ai.refresh() } }
+                    case .notRunning:
+                        Button("Start Ollama") { Task { await ai.startOllama() } }
+                            .buttonStyle(.borderedProminent)
+                        Button("Check Again") { Task { await ai.refresh() } }
+                    case .needsModel:
+                        Button("Download (\(Formatters.bytes(OllamaClient.defaultModelBytes)))") { ai.downloadModel() }
+                            .buttonStyle(.borderedProminent)
+                    case .downloading:
+                        Button("Cancel Download") { ai.cancelDownload() }
+                    case .failed:
+                        Button("Try Again") { Task { await ai.refresh() } }
+                            .buttonStyle(.borderedProminent)
+                    case .checking, .ready:
+                        EmptyView()
+                    }
+                }
+                .controlSize(.small)
+                .padding(.top, 2)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Palette.paper))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line))
+    }
+
+    private func title(_ status: PrivateAI.Status) -> String {
+        switch status {
+        case .notInstalled: return "Private AI isn't set up yet"
+        case .notRunning: return "Ollama isn't running"
+        case .needsModel: return "Private AI needs a one-time download"
+        case .downloading: return "Private AI is still getting ready"
+        case .failed: return "Private AI couldn't start"
+        case .checking: return "Checking private AI…"
+        case .ready: return "Private AI ready"
+        }
+    }
+
+    private func message(_ status: PrivateAI.Status, model: String) -> String {
+        let fallback = compact ? "" : " For now, FileCue reads your request with simple rules."
+        switch status {
+        case .notInstalled:
+            return "Ask Cue reads your request with a private AI model in Ollama, a free app for Mac. Install Ollama and open it once, then check again." + fallback
+        case .notRunning:
+            return "Ollama is installed but closed. Start it and FileCue will connect." + fallback
+        case .needsModel:
+            return "FileCue uses \(model), about \(Formatters.bytes(OllamaClient.defaultModelBytes)). It downloads once and works offline after that." + fallback
+        case .downloading(let done, let total):
+            return "\(Formatters.bytes(done)) of \(Formatters.bytes(total)) downloaded. Ask Cue will use it as soon as it's ready."
+        case .failed(let reason):
+            return reason + fallback
+        case .checking, .ready:
+            return ""
+        }
+    }
+}
+
+/// The first time Ask Cue runs: what happens to the description.
+struct CueIntroSheet: View {
+    let pending: PendingCue
+    @Environment(AppModel.self) private var model
+    @State private var dontShowAgain = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 10) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(Palette.cue)
+                Text("Ask Cue with private AI")
+                    .font(.system(size: 17, weight: .semibold))
+            }
+            Text("You can ask for files the way you remember them. Here is what happens when you press Ask Cue.")
+                .font(.system(size: 13))
+                .foregroundStyle(Palette.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 14) {
+                IntroPoint(systemImage: "lock.fill", tint: Palette.privateInk,
+                           title: "Your words are read on this Mac",
+                           text: "Private AI runs on your Mac. Nothing is sent, and no account is needed.")
+                IntroPoint(systemImage: "line.3.horizontal.decrease.circle", tint: Palette.link,
+                           title: "They become filters you can see",
+                           text: "Dates, kinds and topics show as chips above the results. Remove one to widen the search.")
+                IntroPoint(systemImage: "folder", tint: Palette.link,
+                           title: "Results come from your folders only",
+                           text: "FileCue looks in \(folderList), and nowhere else.")
+            }
+            HStack {
+                Toggle("Don't show this again", isOn: $dontShowAgain)
+                    .toggleStyle(.checkbox)
+                    .font(.system(size: 12))
+                Spacer()
+                Button("Cancel") { model.pendingCue = nil }
+                    .keyboardShortcut(.cancelAction)
+                CueButton { model.confirmIntro(pending, dontShowAgain: dontShowAgain) }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(.top, 4)
+        }
+        .padding(24)
+        .frame(width: 460)
+    }
+
+    private var folderList: String {
+        let names = model.library.roots.map(\.name)
+        switch names.count {
+        case 0: return "the folders you add"
+        case 1: return names[0]
+        default: return names.dropLast().joined(separator: ", ") + " and " + names.last!
+        }
+    }
+}
+
+struct IntroPoint: View {
+    let systemImage: String
+    let tint: Color
+    let title: String
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: systemImage)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(tint)
+                .frame(width: 20)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                Text(text)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+/// Bottom of the sidebar: whether private AI is ready.
+struct AIStatusRow: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        if model.aiMode == .privateAI && model.ai.status != .checking {
+            let status = model.ai.status
+            Button {
+                if !status.isReady {
+                    UserDefaults.standard.set("ai", forKey: "settingsTab")
+                    openSettings()
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: status.isReady ? "sparkles" : "exclamationmark.circle")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(status.isReady ? AnyShapeStyle(Palette.cue) : AnyShapeStyle(Palette.inkMuted))
+                        .frame(width: 16)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title(status))
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Palette.ink)
+                        if case .downloading(let done, let total) = status {
+                            ProgressView(value: Double(done), total: Double(max(total, 1)))
+                                .progressViewStyle(.linear)
+                                .controlSize(.mini)
+                            Text("\(Formatters.bytes(done)) of \(Formatters.bytes(total))")
+                                .font(.system(size: 11))
+                                .foregroundStyle(Palette.inkMuted)
+                        } else {
+                            Text(status.isReady ? "Runs on this Mac" : "Set up in Settings")
+                                .font(.system(size: 11))
+                                .foregroundStyle(status.isReady ? Palette.privateInk : Palette.inkMuted)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(status.isReady ? "Ask Cue reads descriptions on this Mac." : "Open AI settings")
+        }
+    }
+
+    private func title(_ status: PrivateAI.Status) -> String {
+        switch status {
+        case .ready: return "Private AI ready"
+        case .downloading: return "Getting private AI ready"
+        default: return "Private AI isn't set up"
+        }
+    }
+}

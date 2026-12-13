@@ -19,6 +19,10 @@ struct RootView: View {
         .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search by name")
         .toolbar { WindowToolbar(model: model) }
         .overlay(alignment: .bottom) { NoticeBanner() }
+        .sheet(item: $model.pendingCue) { pending in
+            CueIntroSheet(pending: pending)
+                .environment(model)
+        }
         .frame(minWidth: 880, minHeight: 560)
     }
 
@@ -42,6 +46,7 @@ struct DetailView: View {
                 case .home: HomeView()
                 case .recent: RecentView()
                 case .folder(let url): FolderView(url: url).id(url)
+                case .cue(let text): CueView(text: text).id(text)
                 }
             }
         }

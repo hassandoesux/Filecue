@@ -14,7 +14,7 @@ shot() {
   local name=$1; shift
   pkill -x FileCue 2>/dev/null; sleep 1
   open -n build/FileCue.app --args "$@"
-  sleep 8
+  sleep "${WAIT:-8}"
   screencapture -x "$OUT/$name.png" && echo "saved $name"
 }
 
@@ -31,6 +31,12 @@ shot 11-settings-appearance -FileCueOpenSettings YES -settingsTab appearance
 shot 12-settings-appearance-dark -FileCueOpenSettings YES -settingsTab appearance -theme dark
 shot 13-work-grid-large-dark -theme dark -iconSize large -FileCueStartFolder "$DEMO/Work" -viewMode grid
 shot 14-settings-search -FileCueOpenSettings YES -settingsTab search
+WAIT=30 shot 15-cue-results -cueIntroSeen YES -FileCueStartCue "invoices from Northwind"
+WAIT=30 shot 16-cue-photos -cueIntroSeen YES -FileCueStartCue "photos from the Lisbon offsite"
+WAIT=30 shot 17-cue-no-matches -cueIntroSeen YES -FileCueStartCue "spreadsheets mentioning Lisbon in Work"
+WAIT=12 shot 18-cue-ai-not-ready -cueIntroSeen YES -aiModel missing-model:1b -FileCueStartCue "invoices from last month"
+shot 19-settings-ai -FileCueOpenSettings YES -settingsTab ai
+shot 20-settings-ai-not-ready -FileCueOpenSettings YES -settingsTab ai -aiModel missing-model:1b
 
 # First launch, before any folder is added.
 mv "$SUPPORT/library.json" "$SUPPORT/library.saved.json"

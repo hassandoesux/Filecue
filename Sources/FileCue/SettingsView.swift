@@ -15,6 +15,9 @@ struct SettingsView: View {
             FoldersSettings()
                 .tabItem { Label("Folders", systemImage: "folder") }
                 .tag("folders")
+            AISettings()
+                .tabItem { Label("AI", systemImage: "sparkles") }
+                .tag("ai")
             SearchSettings()
                 .tabItem { Label("Search", systemImage: "magnifyingglass") }
                 .tag("search")
@@ -297,6 +300,89 @@ struct FoldersSettings: View {
         Binding(
             get: { model.library.roots.first { $0.id == root.id }?.color ?? root.color },
             set: { model.setColor($0, for: root) })
+    }
+}
+
+// MARK: - AI
+
+struct AISettings: View {
+    @Environment(AppModel.self) private var model
+    @State private var confirmRemove = false
+
+    var body: some View {
+        @Bindable var model = model
+        let ai = model.ai
+        Form {
+            Section {
+                Picker("Ask Cue uses", selection: $model.aiMode) {
+                    ForEach(AIMode.allCases) { mode in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(mode.title)
+                            Text(mode.detail)
+                                .font(.system(size: 11))
+                                .foregroundStyle(Palette.inkMuted)
+                        }
+                        .tag(mode)
+                    }
+                }
+                .pickerStyle(.radioGroup)
+            } header: {
+                Text("AI for descriptions")
+            } footer: {
+                Text("Searching by name never uses AI. Your own API key for Anthropic or OpenAI comes in a later update.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Palette.inkMuted)
+            }
+
+            if model.aiMode == .privateAI {
+                Section("Private AI") {
+                    LabeledContent("Status") {
+                        Text(statusText(ai.status))
+                            .foregroundStyle(ai.status.isReady ? Palette.privateInk : Palette.inkMuted)
+                    }
+                    LabeledContent("Model", value: ai.model)
+                    if case .ready(let bytes?) = ai.status {
+                        LabeledContent("Disk used", value: Formatters.bytes(bytes))
+                    }
+                    if !ai.status.isReady && ai.status != .checking {
+                        AISetupCard(compact: true)
+                    }
+                    HStack {
+                        Button("Check Again") { Task { await ai.refresh() } }
+                            .disabled(ai.isDownloading)
+                        Spacer()
+                        if ai.status.isReady {
+                            Button("Remove Private AI…", role: .destructive) { confirmRemove = true }
+                        }
+                    }
+                }
+            }
+
+            Section {
+                Toggle("Show the Ask Cue introduction", isOn: Binding(
+                    get: { !model.cueIntroSeen }, set: { model.cueIntroSeen = !$0 }))
+            }
+        }
+        .formStyle(.grouped)
+        .frame(height: 480)
+        .task { await ai.refresh() }
+        .confirmationDialog("Remove the private AI model?", isPresented: $confirmRemove) {
+            Button("Remove Model", role: .destructive) { Task { await ai.removeModel() } }
+        } message: {
+            Text("This deletes \(ai.model) from Ollama and frees its disk space. Ollama stays installed, and Ask Cue uses simple rules until you download the model again.")
+        }
+    }
+
+    private func statusText(_ status: PrivateAI.Status) -> String {
+        switch status {
+        case .checking: return "Checking…"
+        case .notInstalled: return "Ollama isn't installed"
+        case .notRunning: return "Ollama isn't running"
+        case .needsModel: return "Model not downloaded"
+        case .downloading(let done, let total): return "Downloading, \(Formatters.bytes(done)) of \(Formatters.bytes(total))"
+        case .ready: return "Ready"
+        case .failed(let reason): return reason
+        }
     }
 }
 

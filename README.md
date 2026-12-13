@@ -6,7 +6,7 @@ FileCue is a free, open-source file browser for macOS. You add the folders you c
 
 Nothing leaves your Mac. FileCue reads only the folders you add.
 
-## What works today (0.1)
+## What works today (0.2)
 
 - **Home**: a greeting, the Ask Cue bar with live name matches, Busy folders (most changes in the last 30 days), and Pick up where you left off.
 - **Folders**: add folders with the sidebar's Add Folder… button, from the menu (⇧⌘O) or by dragging one onto the sidebar. Each folder gets a colour and a tree of subfolders, and you can save any folder to the sidebar.
@@ -19,6 +19,20 @@ Nothing leaves your Mac. FileCue reads only the folders you add.
   - **Appearance**: Match System, Light or Dark theme; small, medium or large icons; folder hover animation; sidebar counts.
   - **Folders**: colours and removing folders.
   - **Search**: include folders, skip code dependency folders, read folders again.
+
+## Ask Cue
+
+Type a description in the Ask Cue bar on Home, like "the slides I sent Maya in March" or "invoices from last month". FileCue turns it into filters you can see: kind, dates, folder, words in the name, and people or phrases inside files. Remove any filter to widen the results.
+
+- **Private AI** reads the description with a small model (`qwen2.5:3b`, about 1.9 GB) in [Ollama](https://ollama.com), a free app that runs models on your Mac. FileCue walks you through it: install Ollama, then press Download in FileCue. Nothing is sent anywhere.
+- Words inside files are found with Spotlight's index, which macOS already keeps.
+- If private AI isn't set up, or you choose **No AI** in Settings, FileCue reads dates, kinds and folders with simple built-in rules.
+
+Try it from the command line against your own folders:
+
+```sh
+swift run cue-check "invoices from last month" "photos from the offsite"
+```
 
 ## Run it
 
@@ -50,8 +64,8 @@ FileCue is a SwiftUI app packaged with Swift Package Manager. Your folder list i
 
 ## Roadmap
 
-1. **Ask Cue with private AI**: describe a file ("the invoice from the offsite in late November") and get matches, using a local model through Ollama, with a clear line saying what was used and that nothing was sent.
-2. **Bring your own key**: optional Anthropic or OpenAI key, kept in Keychain. FileCue shows exactly what is sent before it is sent.
+1. **Bring your own key**: optional Anthropic or OpenAI key, kept in Keychain. FileCue shows exactly what is sent before it is sent.
+2. Ollama set up from inside FileCue, without a separate install.
 3. Live updates while FileCue is open (FSEvents), Quick Look on Space, Finder tags.
 4. Signed and notarised releases.
 

@@ -56,8 +56,8 @@ struct HomeView: View {
     }
 }
 
-/// The search bar at the centre of Home. For now it finds files by name;
-/// describing files in everyday words arrives with the private AI.
+/// The search bar at the centre of Home. Typing shows name matches;
+/// Return or Ask Cue reads the whole description.
 struct AskBar: View {
     @Environment(AppModel.self) private var model
     @State private var text = ""
@@ -137,10 +137,10 @@ struct AskBar: View {
         }
     }
 
-    /// Shows every match on the results page.
+    /// Asks Cue about the whole description.
     private func submitAll() {
         guard !trimmed.isEmpty else { return }
-        model.searchText = trimmed
+        model.ask(trimmed)
     }
 }
 
