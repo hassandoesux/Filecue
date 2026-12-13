@@ -84,6 +84,7 @@ plan = {
     "Personal/Taxes": [("Tax return 2025.pdf", None, 200), ("Receipts.rtf", None, 33)],
     "Personal/Photos": [("Beach %d.png" % i, (i + 2) % 5, 60 + i) for i in range(1, 5)],
     "Personal": [("Résumé.docx", None, 70)],
+    "Downloads/FAR - Lone Sails": [("FAR Lone Sails Setup.dmg", None, 3), ("Game manual.pdf", None, 3), ("Soundtrack.zip", None, 3)],
     "Downloads": [("Northwind statement.pdf", None, 0.1), ("Wallpaper.png", 2, 6), ("Lease agreement.pdf", None, 25)],
 }
 
@@ -91,7 +92,10 @@ for folder, files in plan.items():
     os.makedirs(os.path.join(root, folder), exist_ok=True)
     for name, pal, days in files:
         path = os.path.join(root, folder, name)
-        if name.endswith(".png"):
+        if name.rsplit(".", 1)[-1] in ("dmg", "zip", "exe", "app"):
+            with open(path, "wb") as f:
+                f.write(os.urandom(2048))
+        elif name.endswith(".png"):
             top, bottom, hill = palettes[pal]
             png(path, 480, 360, top, bottom, hill)
         else:

@@ -57,7 +57,8 @@ jobs:
             "the lease agreement I downloaded" \
             "hiring documents in Work" \
             "slides about the roadmap from this month" \
-            "spreadsheets mentioning Lisbon"
+            "spreadsheets mentioning Lisbon" \
+            "find me FAR LONE SAILS GAME SETUP"
 
       - name: Screenshots with demo folders
         continue-on-error: true
