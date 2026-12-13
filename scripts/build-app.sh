@@ -64,7 +64,11 @@ if [[ "${FILECUE_SKIP_AI:-}" != "1" ]]; then
       mv "$src_dir"/* "$ENGINE"/ 2>/dev/null || true
     fi
   fi
-  cp "$CACHE/Ollama-LICENSE-$OLLAMA_VERSION.txt" "$APP/Contents/Resources/Ollama-LICENSE.txt" 2>/dev/null || true
+  # Licences are text, not code: keep them in Resources so code signing stays clean.
+  LICENSES="$APP/Contents/Resources/Ollama Licenses"
+  mkdir -p "$LICENSES"
+  cp "$CACHE/Ollama-LICENSE-$OLLAMA_VERSION.txt" "$LICENSES/LICENSE" 2>/dev/null || true
+  find "$ENGINE" -maxdepth 1 -type f \( -name '*LICENSE*' -o -name '*.txt' -o -name '*.md' \) -exec mv {} "$LICENSES"/ \;
   echo "Bundled Ollama engine:"
   ls -la "$ENGINE" | head -20
   "$ENGINE/ollama" --version || true

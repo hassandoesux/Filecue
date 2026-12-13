@@ -118,6 +118,15 @@ final class CuePromptTests: XCTestCase {
         XCTAssertEqual(q.keywords, ["offsite"])
     }
 
+    func testLowercaseMentionsBecomeNameWords() throws {
+        let json = #"{"keywords":[],"mentions":["hiring"],"kinds":["document"],"after":"","before":"","folder":"Work"}"#
+        let q = try XCTUnwrap(CuePrompt.parse(Data(json.utf8), text: "hiring documents in Work",
+                                              rules: CueQuery(text: "x"), folders: ["Work"], calendar: calendar))
+        XCTAssertEqual(q.mentions, [])
+        XCTAssertEqual(q.keywords, ["hiring"])
+        XCTAssertEqual(q.folder, "Work")
+    }
+
     func testRuleDatesWinAndBadAnswersAreIgnored() throws {
         let start = Date(timeIntervalSince1970: 0)
         let rules = CueQuery(text: "x", after: start, before: start.addingTimeInterval(86_400))

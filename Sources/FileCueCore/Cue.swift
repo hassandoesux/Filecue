@@ -498,19 +498,25 @@ public enum CuePrompt {
         query.folder = rules.folder ?? modelFolder.flatMap { grounded($0) ? $0 : nil }
 
         var mentions = rules.mentions
+        var lowercaseMentions: [String] = []
         for raw in answer.mentions ?? [] {
             let mention = raw.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"“”")))
             guard !mention.isEmpty, mention.count <= 60, grounded(mention),
                   !mentions.contains(where: { $0.caseInsensitiveCompare(mention) == .orderedSame }),
                   query.folder.map({ $0.caseInsensitiveCompare(mention) != .orderedSame }) ?? true
             else { continue }
+            // A plain lowercase word ("hiring") is a topic, not a name: treat it as a name word.
+            if mention == mention.lowercased() && !mention.contains(" ") {
+                lowercaseMentions.append(mention)
+                continue
+            }
             mentions.append(mention)
         }
         query.mentions = mentions
 
         let mentionWords = Set(mentions.flatMap { NameMatcher.tokens($0) })
         var keywords: [String] = []
-        for raw in (answer.keywords ?? []) + rules.keywords {
+        for raw in (answer.keywords ?? []) + lowercaseMentions + rules.keywords {
             for token in NameMatcher.tokens(raw) {
                 let word = RuleReader.singular(token)
                 guard word.count >= 2, !RuleReader.stopwords.contains(word), RuleReader.kindWords[word] == nil,
