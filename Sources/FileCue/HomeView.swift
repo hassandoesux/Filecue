@@ -12,7 +12,7 @@ struct HomeView: View {
                 VStack(spacing: 0) {
                     VStack(spacing: 6) {
                         Text(Greeting.text())
-                            .font(.system(size: 30, weight: .semibold))
+                            .font(.system(size: 34, weight: .regular))
                             .foregroundStyle(Palette.ink)
                         Text(subtitle)
                             .font(.system(size: 13))
@@ -88,14 +88,14 @@ struct AskBar: View {
             CueButton(action: submit)
                 .disabled(trimmed.isEmpty)
         }
-        .padding(.leading, 16)
+        .padding(.leading, 18)
         .padding(.trailing, 8)
-        .frame(height: 50)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Palette.surface))
+        .frame(height: 52)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.surface))
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(isFocused ? Palette.link.opacity(0.45) : Palette.line, lineWidth: 1))
-        .shadow(color: .black.opacity(0.06), radius: 14, y: 5)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(isFocused ? Palette.link.opacity(0.35) : Palette.line, lineWidth: 1))
+        .shadow(color: .black.opacity(0.07), radius: 16, y: 6)
         .frame(maxWidth: 680)
         .overlay(alignment: .top) {
             if showsDropdown {
@@ -222,7 +222,7 @@ struct SuggestionChips: View {
     var body: some View {
         HStack(spacing: 8) {
             if let busiest = model.busyFolders.first {
-                Chip(title: "What's new in \(busiest.name)?") { model.go(.folder(busiest.url)) }
+                Chip(title: "What's new in \(model.busyName(busiest))?") { model.go(.folder(busiest.url)) }
             }
             if !model.recentFiles.isEmpty {
                 Chip(title: "What did I work on this week?") { model.go(.recent) }
@@ -277,43 +277,50 @@ struct BusyFolderCard: View {
 
     var body: some View {
         let color = model.color(for: folder.url)
+        let name = model.busyName(folder)
         Button { model.go(.folder(folder.url)) } label: {
             VStack(spacing: 0) {
-                HStack(spacing: 8) {
-                    ForEach(folder.recentFiles) { file in
-                        FileThumbnail(url: file.url, side: 78)
-                            .frame(maxWidth: .infinity)
+                GeometryReader { geo in
+                    let gap: CGFloat = 8
+                    let count = CGFloat(max(folder.recentFiles.count, 1))
+                    let width = (geo.size.width - 28 - gap * (count - 1)) / count
+                    HStack(spacing: gap) {
+                        ForEach(folder.recentFiles) { file in
+                            FileThumbnail(url: file.url, side: width, height: geo.size.height - 28,
+                                          fill: true, cornerRadius: 8)
+                        }
                     }
+                    .padding(14)
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity)
-                .frame(height: 108)
-                .background(color.front.opacity(0.55))
+                .frame(height: 120)
+                .background(color.front.opacity(0.6))
 
-                HStack(spacing: 8) {
-                    FolderArt(color: color, isOpen: isHovering, showsPapers: true)
-                        .frame(width: 26)
-                    Text(folder.name)
+                HStack(spacing: 10) {
+                    FolderArt(color: color, isOpen: isHovering, showsPapers: false)
+                        .frame(width: 30)
+                    Text(name)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
+                        .truncationMode(.head)
                     Spacer(minLength: 6)
                     Text(folder.label)
                         .font(.system(size: 12))
                         .foregroundStyle(Palette.inkMuted)
                 }
-                .padding(.horizontal, 12)
-                .frame(height: 46)
+                .padding(.horizontal, 14)
+                .frame(height: 52)
             }
             .background(Palette.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(isHovering ? Palette.lineStrong.opacity(0.6) : Palette.line))
-            .contentShape(RoundedRectangle(cornerRadius: 10))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(isHovering ? Palette.lineStrong.opacity(0.6) : Palette.line))
+            .contentShape(RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity)
         .onHover { isHovering = $0 }
-        .help("Open \(folder.name)")
+        .help(model.location(ofParent: folder.path))
     }
 }
 
@@ -344,20 +351,31 @@ struct RecentTile: View {
 
     var body: some View {
         Button { model.open(entry.url) } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                FileThumbnail(url: entry.url, side: 92)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 112)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Palette.surface2))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(isHovering ? Palette.lineStrong.opacity(0.5) : .clear))
+            VStack(alignment: .leading, spacing: 4) {
+                GeometryReader { geo in
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.surface2)
+                        if CueKind.kinds(of: entry).contains(.image) {
+                            FileThumbnail(url: entry.url, side: geo.size.width, height: geo.size.height,
+                                          fill: true, cornerRadius: 10)
+                        } else {
+                            FileThumbnail(url: entry.url, side: min(geo.size.width, geo.size.height) * 0.72)
+                        }
+                    }
+                }
+                .aspectRatio(1.36, contentMode: .fit)
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(isHovering ? Palette.lineStrong.opacity(0.5) : .clear))
+                .padding(.bottom, 4)
                 Text(model.label(entry.name, isFolder: false))
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Text(Formatters.date(entry.modified))
-                    .font(.system(size: 11))
+                Text("\((entry.parentPath as NSString).lastPathComponent) · \(Formatters.date(entry.modified))")
+                    .font(.system(size: 12))
                     .foregroundStyle(Palette.inkMuted)
+                    .lineLimit(1)
             }
             .contentShape(Rectangle())
         }

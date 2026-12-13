@@ -118,33 +118,82 @@ final class ThumbnailCache {
 }
 
 /// A Quick Look thumbnail, or the Finder icon while it loads or if there isn't one.
+/// With `fill`, the picture covers the frame (cropped), as on Home's cards.
 struct FileThumbnail: View {
     let url: URL
     var side: CGFloat
+    var height: CGFloat?
     var framed = true
+    var fill = false
+    var cornerRadius: CGFloat = 4
 
     @State private var image: NSImage?
 
     var body: some View {
+        let h = height ?? side
         Group {
             if let image {
-                Image(nsImage: image)
-                    .resizable()
-                    .interpolation(.high)
-                    .aspectRatio(contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: framed ? 4 : 0))
-                    .shadow(color: .black.opacity(framed ? 0.12 : 0), radius: 2, y: 1)
+                if fill {
+                    Image(nsImage: image)
+                        .resizable()
+                        .interpolation(.high)
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: side, height: h)
+                        .clipped()
+                } else {
+                    Image(nsImage: image)
+                        .resizable()
+                        .interpolation(.high)
+                        .aspectRatio(contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: framed ? cornerRadius : 0))
+                        .shadow(color: .black.opacity(framed ? 0.12 : 0), radius: 2, y: 1)
+                }
             } else {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .padding(side * 0.08)
+                    .padding(min(side, h) * 0.12)
             }
         }
-        .frame(width: side, height: side)
+        .frame(width: side, height: h)
+        .clipShape(RoundedRectangle(cornerRadius: fill ? cornerRadius : 0, style: .continuous))
         .task(id: url) {
-            image = await ThumbnailCache.shared.image(for: url, side: side)
+            image = await ThumbnailCache.shared.image(for: url, side: max(side, h) * (fill ? 1.4 : 1))
         }
+    }
+}
+
+/// An open folder with real pictures fanned out of it, for the preview card.
+struct FolderPeek: View {
+    let color: FolderColor
+    let images: [URL]
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let angles: [Double] = [-11, 0, 11]
+            let shifts: [CGFloat] = [-0.24, 0, 0.24]
+            ZStack(alignment: .bottom) {
+                FolderBackShape().fill(color.back)
+                    .frame(width: w * 0.86, height: h * 0.62)
+                    .offset(y: -h * 0.06)
+                ForEach(Array(images.prefix(3).enumerated()), id: \.offset) { index, url in
+                    let slot = images.count == 1 ? 1 : images.count == 2 ? [0, 2][index] : index
+                    FileThumbnail(url: url, side: w * 0.34, height: h * 0.62, fill: true, cornerRadius: 8)
+                        .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
+                        .rotationEffect(.degrees(angles[slot]), anchor: .bottom)
+                        .offset(x: w * shifts[slot], y: -h * 0.22)
+                }
+                RoundedRectangle(cornerRadius: w * 0.05, style: .continuous)
+                    .fill(color.front)
+                    .frame(width: w * 0.9, height: h * 0.4)
+                    .rotation3DEffect(.degrees(-14), axis: (x: 1, y: 0, z: 0), anchor: .bottom, perspective: 0.5)
+                    .shadow(color: .black.opacity(0.06), radius: 4, y: -2)
+            }
+            .frame(width: w, height: h, alignment: .bottom)
+        }
+        .accessibilityHidden(true)
     }
 }
 

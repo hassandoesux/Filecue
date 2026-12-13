@@ -1,44 +1,53 @@
 import FileCueCore
 import SwiftUI
 
+/// The sidebar from the Paper & Sky designs: quiet outline icons, plain counts,
+/// a mist highlight for the open place, private AI status and Settings at the bottom.
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        List(selection: selection) {
-            Label("Home", systemImage: "house")
-                .tag(SidebarItem.home)
-            Label("Recent", systemImage: "clock")
-                .tag(SidebarItem.recent)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 1) {
+                SidebarRow(title: "Home", isSelected: selected == .home) {
+                    Image(systemName: "house")
+                } action: { model.go(.home) }
+                SidebarRow(title: "Recent", isSelected: selected == .recent) {
+                    Image(systemName: "clock")
+                } action: { model.go(.recent) }
 
-            if !model.library.saved.isEmpty {
-                Section("Saved") {
+                if !model.library.saved.isEmpty {
+                    SidebarHeader(title: "Saved")
                     ForEach(model.library.saved) { pin in
-                        SavedRow(pin: pin)
-                            .tag(SidebarItem.saved(pin.id))
+                        SavedRow(pin: pin, isSelected: selected == .saved(pin.id))
                     }
                 }
-            }
 
-            Section("Folders") {
+                SidebarHeader(title: "Folders")
                 ForEach(model.library.roots) { root in
-                    FolderTreeRow(
-                        url: root.url, name: root.name, color: root.color,
-                        tag: .root(root.id), root: root)
+                    FolderTreeRow(url: root.url, name: root.name, color: root.color,
+                                  tag: .root(root.id), depth: 0, root: root)
                 }
-                Button {
-                    model.addFolderWithPanel()
-                } label: {
-                    Label("Add Folder…", systemImage: "plus")
-                        .foregroundStyle(Palette.inkMuted)
-                }
-                .buttonStyle(.plain)
+                SidebarRow(title: "Add Folder…", isSelected: false, muted: true) {
+                    Image(systemName: "plus")
+                } action: { model.addFolderWithPanel() }
             }
+            .padding(.horizontal, 10)
+            .padding(.top, 4)
+            .padding(.bottom, 12)
         }
-        .listStyle(.sidebar)
+        .scrollIndicators(.never)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            AIStatusRow()
+            VStack(spacing: 6) {
+                AIStatusCard()
+                SettingsRow()
+            }
+            .padding(.horizontal, 10)
+            .padding(.bottom, 10)
+            .padding(.top, 6)
+            .background(Palette.paper)
         }
+        .background(Palette.paper.ignoresSafeArea())
         .dropDestination(for: URL.self) { urls, _ in
             let folders = urls.filter(\.isFolder)
             guard !folders.isEmpty else { return false }
@@ -47,25 +56,111 @@ struct SidebarView: View {
         }
     }
 
-    private var selection: Binding<SidebarItem?> {
-        Binding(
-            get: { model.searchText.isEmpty ? model.sidebarItem : nil },
-            set: { if let item = $0 { model.select(sidebar: item) } })
+    private var selected: SidebarItem? {
+        model.searchText.isEmpty ? model.sidebarItem : nil
+    }
+}
+
+struct SidebarHeader: View {
+    let title: String
+
+    var body: some View {
+        Text(title)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(Palette.inkMuted)
+            .padding(.horizontal, 8)
+            .padding(.top, 18)
+            .padding(.bottom, 6)
+    }
+}
+
+/// One sidebar line: icon, name, optional count. Selected rows get the mist fill.
+struct SidebarRow<Icon: View>: View {
+    let title: String
+    var count: Int?
+    let isSelected: Bool
+    var muted = false
+    var indent: CGFloat = 0
+    /// nil: no disclosure arrow. true/false: open or closed.
+    var disclosure: Bool?
+    @ViewBuilder let icon: () -> Icon
+    let action: () -> Void
+    var toggle: (() -> Void)?
+
+    @State private var isHovering = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let disclosure {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .rotationEffect(.degrees(disclosure ? 90 : 0))
+                    .foregroundStyle(Palette.inkMuted)
+                    .frame(width: 12, height: 24)
+                    .contentShape(Rectangle())
+                    .onTapGesture { toggle?() }
+                    .accessibilityLabel(disclosure ? "Collapse \(title)" : "Expand \(title)")
+                    .accessibilityAddTraits(.isButton)
+            } else if indent > 0 || toggle != nil {
+                Color.clear.frame(width: 12, height: 1)
+            }
+
+            icon()
+                .font(.system(size: 13, weight: .regular))
+                .foregroundStyle(isSelected ? Palette.ink : Palette.inkMuted)
+                .frame(width: 18)
+            Text(title)
+                .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                .foregroundStyle(muted ? Palette.inkMuted : Palette.ink)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 4)
+            if let count {
+                Text(count.formatted())
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.inkMuted)
+                    .monospacedDigit()
+            }
+        }
+        .padding(.leading, 8 + indent)
+        .padding(.trailing, 10)
+        .frame(height: 32)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(isSelected ? Palette.mist : isHovering ? Palette.surface2.opacity(0.7) : .clear))
+        .contentShape(Rectangle())
+        .onTapGesture(perform: action)
+        .onHover { isHovering = $0 }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// The small coloured folder used for saved folders, as in the design.
+struct ColorFolderGlyph: View {
+    let color: FolderColor
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            RoundedRectangle(cornerRadius: 2).fill(color.back).frame(width: 16, height: 11)
+            RoundedRectangle(cornerRadius: 2).fill(color.front).frame(width: 16, height: 8)
+        }
+        .frame(width: 16, height: 12)
     }
 }
 
 struct SavedRow: View {
     let pin: Place
+    let isSelected: Bool
     @Environment(AppModel.self) private var model
     @State private var count: Int?
 
     var body: some View {
-        Label {
-            Text(pin.name)
-        } icon: {
-            MiniFolder(color: pin.color)
+        SidebarRow(title: pin.name, count: model.showSidebarCounts ? count : nil, isSelected: isSelected) {
+            ColorFolderGlyph(color: pin.color)
+        } action: {
+            model.go(.folder(pin.url))
         }
-        .badge(model.showSidebarCounts ? count.map { Text($0.formatted()) } : nil)
         .task(id: model.reloadToken) {
             let url = pin.url
             let includeHidden = model.showHiddenFiles
@@ -85,6 +180,7 @@ struct FolderTreeRow: View {
     let name: String
     let color: FolderColor
     let tag: SidebarItem
+    var depth: Int = 0
     /// Set for the top row of an added folder.
     var root: Place?
 
@@ -93,21 +189,35 @@ struct FolderTreeRow: View {
     @State private var subfolders: [URL]?
 
     var body: some View {
-        Group {
-            if let subfolders, !subfolders.isEmpty {
-                DisclosureGroup(isExpanded: $isExpanded) {
-                    if isExpanded {
-                        ForEach(subfolders, id: \.self) { child in
-                            FolderTreeRow(
-                                url: child, name: child.lastPathComponent, color: color,
-                                tag: .folder(child))
-                        }
-                    }
-                } label: {
-                    label.tag(tag)
+        VStack(alignment: .leading, spacing: 1) {
+            SidebarRow(
+                title: name, count: rootCount, isSelected: isSelected,
+                indent: CGFloat(depth) * 14,
+                disclosure: (subfolders?.isEmpty == false) ? isExpanded : nil
+            ) {
+                Image(systemName: isSelected ? "folder.fill" : "folder")
+            } action: {
+                model.go(.folder(url))
+            } toggle: {
+                withAnimation(.snappy) { isExpanded.toggle() }
+            }
+            .contextMenu {
+                Button("Show in Finder") { model.reveal([url]) }
+                Button(model.library.isSaved(url) ? "Remove from Saved" : "Save to Sidebar") {
+                    model.toggleSaved(url)
                 }
-            } else {
-                label.tag(tag)
+                if let root {
+                    ColorMenu(current: root.color) { model.setColor($0, for: root) }
+                    Divider()
+                    Button("Remove from FileCue") { model.removeRoot(root) }
+                }
+            }
+
+            if isExpanded, let subfolders {
+                ForEach(subfolders, id: \.self) { child in
+                    FolderTreeRow(url: child, name: child.lastPathComponent, color: color,
+                                  tag: .folder(child), depth: depth + 1)
+                }
             }
         }
         .task(id: model.reloadToken) {
@@ -121,29 +231,13 @@ struct FolderTreeRow: View {
         }
     }
 
-    private var label: some View {
-        Label {
-            Text(name).lineLimit(1)
-        } icon: {
-            MiniFolder(color: color)
-        }
-        .badge(rootBadge)
-        .contextMenu {
-            Button("Show in Finder") { model.reveal([url]) }
-            Button(model.library.isSaved(url) ? "Remove from Saved" : "Save to Sidebar") {
-                model.toggleSaved(url)
-            }
-            if let root {
-                ColorMenu(current: root.color) { model.setColor($0, for: root) }
-                Divider()
-                Button("Remove from FileCue") { model.removeRoot(root) }
-            }
-        }
+    private var isSelected: Bool {
+        model.searchText.isEmpty && model.sidebarItem == tag
     }
 
-    private var rootBadge: Text? {
+    private var rootCount: Int? {
         guard let root, model.showSidebarCounts, model.indexStatus == .ready else { return nil }
-        return Text(model.index.fileCount(in: root.id).formatted())
+        return model.index.fileCount(in: root.id)
     }
 }
 
@@ -165,5 +259,19 @@ struct ColorMenu: View {
                 }
             }
         }
+    }
+}
+
+/// Settings, at the bottom of the sidebar.
+struct SettingsRow: View {
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        SidebarRow(title: "Settings", isSelected: false) {
+            Image(systemName: "gearshape")
+        } action: {
+            openSettings()
+        }
+        .help("Settings (⌘,)")
     }
 }

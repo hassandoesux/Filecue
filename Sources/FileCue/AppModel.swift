@@ -400,8 +400,24 @@ final class AppModel {
         return library.roots.first(where: { $0.path == path })?.name ?? url.lastPathComponent
     }
 
+    /// A saved folder's or added folder's own colour; other folders get a steady
+    /// colour from their name, so a folder of folders looks like the design.
     func color(for url: URL) -> FolderColor {
-        library.color(forPath: url.plainPath)
+        let path = url.plainPath
+        if let pin = library.saved.first(where: { $0.path == path }) { return pin.color }
+        if let root = library.roots.first(where: { $0.path == path }) { return root.color }
+        let name = url.lastPathComponent.lowercased()
+        let sum = name.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0x7fffffff }
+        return FolderColor.allCases[sum % FolderColor.allCases.count]
+    }
+
+    /// A busy folder's name, with its parent when another busy folder has the same name
+    /// ("09 NOV › ALL" and "10 NOV › ALL").
+    func busyName(_ folder: BusyFolder) -> String {
+        let clashes = busyFolders.filter { $0.name == folder.name }.count > 1
+        guard clashes else { return folder.name }
+        let parent = (folder.path as NSString).deletingLastPathComponent
+        return "\((parent as NSString).lastPathComponent) › \(folder.name)"
     }
 
     /// "Work › Invoices", for search results and Recent.

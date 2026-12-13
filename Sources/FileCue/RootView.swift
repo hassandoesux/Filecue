@@ -1,3 +1,4 @@
+import AppKit
 import FileCueCore
 import SwiftUI
 
@@ -8,16 +9,29 @@ struct RootView: View {
         @Bindable var model = model
         NavigationSplitView {
             SidebarView()
-                .navigationSplitViewColumnWidth(min: 190, ideal: 214, max: 300)
+                .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 300)
         } detail: {
-            DetailView()
-                .inspector(isPresented: previewShown) {
+            // Paper & Sky: paper window, content on white cards.
+            HStack(spacing: 8) {
+                DetailView()
+                    .card()
+                if previewShown {
                     PreviewPane()
-                        .inspectorColumnWidth(min: 260, ideal: 300, max: 420)
+                        .frame(width: 300)
+                        .card()
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
+            }
+            .padding(.trailing, 8)
+            .padding(.bottom, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Palette.paper)
+            .animation(.snappy, value: previewShown)
         }
         .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search by name")
         .toolbar { WindowToolbar(model: model) }
+        .toolbarBackground(.hidden, for: .windowToolbar)
+        .background(WindowStyler())
         .overlay(alignment: .bottom) { NoticeBanner() }
         .sheet(item: $model.pendingCue) { pending in
             CueIntroSheet(pending: pending)
@@ -26,11 +40,38 @@ struct RootView: View {
         .frame(minWidth: 880, minHeight: 560)
     }
 
-    private var previewShown: Binding<Bool> {
-        Binding(
-            get: { model.showPreview && (model.destination.showsPreview || !model.searchText.isEmpty) },
-            set: { model.showPreview = $0 })
+    private var previewShown: Bool {
+        model.showPreview && (model.destination.showsPreview || !model.searchText.isEmpty)
     }
+}
+
+extension View {
+    /// A white rounded card on the paper window, as in the designs.
+    func card() -> some View {
+        self
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Palette.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.line.opacity(0.7)))
+    }
+}
+
+/// Gives the window the paper colour behind a transparent title bar.
+struct WindowStyler: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async {
+            guard let window = view.window else { return }
+            window.titlebarAppearsTransparent = true
+            window.titlebarSeparatorStyle = .none
+            window.backgroundColor = NSColor(name: nil) { appearance in
+                appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(hex: 0x1C1B19) : NSColor(hex: 0xF5F3EF)
+            }
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
 struct DetailView: View {
@@ -51,7 +92,6 @@ struct DetailView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Palette.surface)
     }
 }
 
@@ -71,9 +111,6 @@ struct WindowToolbar: ToolbarContent {
             BreadcrumbBar()
         }
         ToolbarItemGroup(placement: .primaryAction) {
-            if model.currentFolder != nil && model.searchText.isEmpty {
-                ViewModePicker()
-            }
             PrivacyBadge()
             Button { model.showPreview.toggle() } label: { Label("Preview", systemImage: "sidebar.right") }
                 .help(model.showPreview ? "Hide preview" : "Show preview")

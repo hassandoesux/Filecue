@@ -76,24 +76,57 @@ struct FolderHeader: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(model.displayName(for: url))
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(Palette.ink)
-                .lineLimit(1)
-            Text(Formatters.items(items.count))
-                .font(.system(size: 12))
-                .foregroundStyle(Palette.inkMuted)
-            Spacer()
-            if model.library.isSaved(url) {
-                Label("Saved", systemImage: "star.fill")
-                    .font(.system(size: 11))
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(model.displayName(for: url))
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                Text(summary)
+                    .font(.system(size: 12))
                     .foregroundStyle(Palette.inkMuted)
             }
+            Spacer()
+            HStack(spacing: 4) {
+                ViewModeButton(mode: .grid, systemImage: "square.grid.2x2", help: "Show as grid (⌘1)")
+                ViewModeButton(mode: .list, systemImage: "list.bullet", help: "Show as list (⌘2)")
+            }
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 18)
-        .padding(.bottom, 10)
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+        .padding(.bottom, 8)
+    }
+
+    /// "6 folders, 12 files"
+    private var summary: String {
+        let folders = items.filter(\.isDirectory).count
+        let files = items.count - folders
+        var parts: [String] = []
+        if folders > 0 { parts.append(folders == 1 ? "1 folder" : "\(folders.formatted()) folders") }
+        if files > 0 { parts.append(Formatters.files(files)) }
+        return parts.isEmpty ? "Empty" : parts.joined(separator: ", ")
+    }
+}
+
+struct ViewModeButton: View {
+    let mode: ViewMode
+    let systemImage: String
+    let help: String
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let isOn = model.viewMode == mode
+        Button { model.viewMode = mode } label: {
+            Image(systemName: systemImage)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(isOn ? Palette.ink : Palette.inkMuted)
+                .frame(width: 30, height: 28)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(isOn ? Palette.surface2 : .clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityAddTraits(isOn ? [.isSelected] : [])
     }
 }
 
@@ -107,16 +140,16 @@ struct FolderGridView: View {
 
     private var columns: [GridItem] {
         let side = model.iconSize.side
-        return [GridItem(.adaptive(minimum: side + 44, maximum: side + 80), spacing: 16, alignment: .top)]
+        return [GridItem(.adaptive(minimum: side * 1.3 + 30, maximum: side * 1.3 + 70), spacing: 8, alignment: .top)]
     }
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
                 ForEach(items) { item in
                     GridTile(
                         item: item, title: model.label(item.name, isFolder: item.isDirectory),
-                        color: color, side: model.iconSize.side,
+                        color: item.isDirectory ? model.color(for: item.url) : color, side: model.iconSize.side,
                         isSelected: model.selection.contains(item.url))
                         .onTapGesture(count: 2) { model.open(item.url) }
                         .simultaneousGesture(TapGesture().onEnded {
@@ -129,8 +162,17 @@ struct FolderGridView: View {
                         .draggableFile(item.url)
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 12)
             .padding(.bottom, 24)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Text("Hover a folder to peek inside. Click to select, double-click or press Return to open.")
+                .font(.system(size: 12))
+                .foregroundStyle(Palette.inkMuted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(Palette.surface)
         }
         .background(
             Color.clear
@@ -166,43 +208,68 @@ struct GridTile: View {
     var side: CGFloat = 88
     let isSelected: Bool
     @State private var isHovering = false
+    @State private var itemCount: Int?
+    @State private var noAccess = false
+    @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 5) {
             Group {
                 if item.isDirectory {
-                    FolderArt(color: color, isOpen: isHovering || isSelected)
-                        .frame(width: side * 1.05)
+                    FolderArt(color: noAccess ? .stone : color, isOpen: (isHovering || isSelected) && !noAccess)
+                        .frame(width: side * 1.27)
+                        .overlay(alignment: .center) {
+                            if noAccess {
+                                Image(systemName: "lock")
+                                    .font(.system(size: side * 0.14, weight: .semibold))
+                                    .foregroundStyle(Palette.inkMuted)
+                                    .offset(y: side * 0.12)
+                            }
+                        }
                 } else {
                     FileThumbnail(url: item.url, side: side)
                 }
             }
-            .frame(width: side + 24, height: side + 8)
-            .padding(6)
-            .background(RoundedRectangle(cornerRadius: 10).fill(isSelected ? Palette.mist : .clear))
+            .frame(width: side * 1.3, height: side + 4)
+            .padding(.bottom, 4)
 
             Text(title)
-                .font(.system(size: 12))
-                .foregroundStyle(isSelected ? Color.white : Palette.ink)
-                .lineLimit(2)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
                 .truncationMode(.middle)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 5)
-                .padding(.vertical, 1)
-                .background(RoundedRectangle(cornerRadius: 4).fill(isSelected ? Palette.link : .clear))
-
-            if !item.isDirectory {
-                Text(Formatters.size(item.size))
-                    .font(.system(size: 11))
-                    .foregroundStyle(Palette.inkMuted)
-            }
+            Text(subtitle)
+                .font(.system(size: 12))
+                .foregroundStyle(Palette.inkMuted)
+                .lineLimit(1)
         }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 14)
         .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(isSelected ? Palette.mist : .clear))
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
+        .task(id: model.reloadToken) {
+            guard item.isDirectory else { return }
+            let url = item.url
+            let includeHidden = model.showHiddenFiles
+            let result = await Task.detached { () -> Int? in
+                (try? DirectoryLister.list(url, includeHidden: includeHidden))?.count
+            }.value
+            itemCount = result
+            noAccess = result == nil
+        }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(item.name)
+        .accessibilityLabel("\(item.name), \(subtitle)")
         .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
+    }
+
+    private var subtitle: String {
+        guard item.isDirectory else { return Formatters.size(item.size) }
+        if noAccess { return "No access" }
+        return itemCount.map(Formatters.items) ?? " "
     }
 }
 

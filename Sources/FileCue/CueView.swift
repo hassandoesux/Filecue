@@ -498,50 +498,55 @@ struct IntroPoint: View {
     }
 }
 
-/// Bottom of the sidebar: whether private AI is ready.
-struct AIStatusRow: View {
+/// Bottom of the sidebar: whether private AI is ready (the green card in the design).
+struct AIStatusCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         if model.aiMode == .privateAI && model.ai.status != .checking {
             let status = model.ai.status
+            let ready = status.isReady
             Button {
-                if !status.isReady {
+                if !ready {
                     UserDefaults.standard.set("ai", forKey: "settingsTab")
                     openSettings()
                 }
             } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: status.isReady ? "sparkles" : "exclamationmark.circle")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(status.isReady ? AnyShapeStyle(Palette.cue) : AnyShapeStyle(Palette.inkMuted))
-                        .frame(width: 16)
-                    VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: ready ? "lock" : "sparkles")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(ready ? AnyShapeStyle(Palette.privateInk) : AnyShapeStyle(Palette.cue))
+                        .frame(width: 14)
+                        .padding(.top, 2)
+                    VStack(alignment: .leading, spacing: 3) {
                         Text(title(status))
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(Palette.ink)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(ready ? Palette.privateInk : Palette.ink)
                         if case .downloading(let done, let total) = status {
                             ProgressView(value: Double(done), total: Double(max(total, 1)))
                                 .progressViewStyle(.linear)
                                 .controlSize(.mini)
+                                .tint(Palette.link)
                             Text("\(Formatters.bytes(done)) of \(Formatters.bytes(total))")
-                                .font(.system(size: 11))
+                                .font(.system(size: 12))
                                 .foregroundStyle(Palette.inkMuted)
                         } else {
-                            Text(status.isReady ? "Runs on this Mac" : status == .starting ? "Built into FileCue" : "Set up in Settings")
-                                .font(.system(size: 11))
-                                .foregroundStyle(status.isReady ? Palette.privateInk : Palette.inkMuted)
+                            Text(subtitle(status))
+                                .font(.system(size: 12))
+                                .foregroundStyle(ready ? Palette.privateInk.opacity(0.85) : Palette.inkMuted)
                         }
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
+                .padding(12)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(ready ? Palette.privateSoft : Palette.surface2))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(status.isReady ? "Ask Cue reads descriptions on this Mac." : "Open AI settings")
+            .help(ready ? "Ask Cue reads descriptions on this Mac. Nothing is sent." : "Open AI settings")
         }
     }
 
@@ -551,6 +556,14 @@ struct AIStatusRow: View {
         case .downloading: return "Getting private AI ready"
         case .starting: return "Starting private AI…"
         default: return "Private AI isn't set up"
+        }
+    }
+
+    private func subtitle(_ status: PrivateAI.Status) -> String {
+        switch status {
+        case .ready: return "Runs on this Mac"
+        case .starting: return "Built into FileCue"
+        default: return "Set up in Settings"
         }
     }
 }
