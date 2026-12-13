@@ -10,8 +10,11 @@ public struct IndexEntry: Identifiable, Hashable, Sendable {
     public let modified: Date?
     public let created: Date?
     public let rootID: UUID
+    /// File size in bytes; nil for folders.
+    public let size: Int64?
 
-    public init(path: String, name: String, isDirectory: Bool, modified: Date?, created: Date?, rootID: UUID) {
+    public init(path: String, name: String, isDirectory: Bool, modified: Date?, created: Date?, rootID: UUID,
+                size: Int64? = nil) {
         self.path = path
         self.name = name
         self.key = NameMatcher.fold(name)
@@ -19,6 +22,7 @@ public struct IndexEntry: Identifiable, Hashable, Sendable {
         self.modified = modified
         self.created = created
         self.rootID = rootID
+        self.size = size
     }
 
     public var id: URL { url }
@@ -90,7 +94,7 @@ public struct NameIndex: Sendable {
         cancel: CancelToken? = nil,
         progress: ((Int) -> Void)? = nil
     ) -> NameIndex {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey, .contentModificationDateKey, .creationDateKey]
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey, .contentModificationDateKey, .creationDateKey, .fileSizeKey]
         var entries: [IndexEntry] = []
         var truncated = false
 
@@ -115,7 +119,7 @@ public struct NameIndex: Sendable {
                 entries.append(IndexEntry(
                     path: url.plainPath, name: name, isDirectory: isFolder,
                     modified: values?.contentModificationDate, created: values?.creationDate,
-                    rootID: root.id))
+                    rootID: root.id, size: isFolder ? nil : values?.fileSize.map { Int64($0) }))
                 if entries.count % 2_000 == 0 { progress?(entries.count) }
                 if entries.count >= limit {
                     truncated = true
