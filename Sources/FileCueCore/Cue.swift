@@ -615,7 +615,8 @@ public enum CueMatcher {
                     keywordHits += 1
                     score += 110
                     reasons.append("“\(keyword)” inside the file")
-                } else if let folderName = enclosingFolder(of: entry, matching: keywordTokens[i], rootPath: rootPaths[entry.rootID]) {
+                } else if let folderName = enclosingFolder(of: entry, matching: keywordTokens[i], rootPath: rootPaths[entry.rootID]),
+                          query.folder.map({ NameMatcher.fold($0) != NameMatcher.fold(folderName) }) ?? true {
                     keywordHits += 1
                     score += 150
                     reasons.append("In “\(folderName)”")
