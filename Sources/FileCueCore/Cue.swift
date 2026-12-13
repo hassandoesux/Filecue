@@ -623,7 +623,7 @@ public enum CueMatcher {
             var reasons: [String] = []
             var rejected = false
             for (i, mention) in query.mentions.enumerated() {
-                if NameMatcher.score(tokens: mentionTokens[i], key: entry.key) != nil {
+                if nameHas(mentionTokens[i], entry.key) {
                     score += 300
                     reasons.append("Name has “\(mention)”")
                 } else if content[mention]?.contains(entry.path) == true {
@@ -638,7 +638,7 @@ public enum CueMatcher {
 
             var keywordHits = 0
             for (i, keyword) in query.keywords.enumerated() {
-                if NameMatcher.score(tokens: keywordTokens[i], key: entry.key) != nil {
+                if nameHas(keywordTokens[i], entry.key) {
                     keywordHits += 1
                     score += 250
                     reasons.append("Name has “\(keyword)”")
@@ -666,6 +666,11 @@ public enum CueMatcher {
             return $0.entry.sortModified > $1.entry.sortModified
         }
         return Array(results.prefix(limit))
+    }
+
+    /// Every word appears whole in the name (no letter-skipping, unlike typing a name).
+    static func nameHas(_ tokens: [String], _ key: String) -> Bool {
+        !tokens.isEmpty && tokens.allSatisfy { key.contains($0) }
     }
 
     /// The nearest folder between the root and the entry whose name matches, if any.

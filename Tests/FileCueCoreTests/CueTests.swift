@@ -220,6 +220,11 @@ final class CueMatcherTests: XCTestCase {
         XCTAssertEqual(results.first?.reasons, ["In “Hiring”"])
     }
 
+    func testWordsMustAppearWhole() {
+        XCTAssertFalse(CueMatcher.nameHas(["lease"], "far lone sails setup.dmg"))
+        XCTAssertTrue(CueMatcher.nameHas(["lease"], "lease agreement.pdf"))
+    }
+
     func testLooseMatchFindsFilesWithSomeOfTheWords() {
         let q = CueQuery(text: "", mentions: ["Maya", "Lisbon"], kinds: [.code])
         XCTAssertTrue(CueMatcher.match(q, in: index, library: library, now: now).isEmpty)
