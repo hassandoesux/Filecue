@@ -88,6 +88,8 @@ public struct CueQuery: Equatable, Sendable {
         case privateAI
         /// FileCue's built-in rules read it (no AI available or AI turned off).
         case rules
+        /// The person's own cloud provider read it, after they agreed to send it.
+        case cloud
     }
 
     public var text: String
