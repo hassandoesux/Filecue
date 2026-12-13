@@ -679,7 +679,7 @@ public enum CueMatcher {
         let inside = entry.parentPath.dropFirst(rootPath.count).split(separator: "/")
         for part in inside.reversed() {
             let name = String(part)
-            if NameMatcher.score(tokens: tokens, key: NameMatcher.fold(name)) != nil { return name }
+            if nameHas(tokens, NameMatcher.fold(name)) { return name }
         }
         return nil
     }
