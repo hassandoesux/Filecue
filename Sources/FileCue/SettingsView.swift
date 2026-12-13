@@ -332,9 +332,13 @@ struct AISettings: View {
             } header: {
                 Text("AI for descriptions")
             } footer: {
-                Text("Searching by name never uses AI. Your own API key for Anthropic or OpenAI comes in a later update.")
+                Text("Searching by name never uses AI. Reading inside your files always happens on this Mac.")
                     .font(.system(size: 11))
                     .foregroundStyle(Palette.inkMuted)
+            }
+
+            if model.aiMode == .ownKey {
+                OwnKeySection()
             }
 
             if model.aiMode == .privateAI {
@@ -368,7 +372,7 @@ struct AISettings: View {
             }
         }
         .formStyle(.grouped)
-        .frame(height: 480)
+        .frame(height: 560)
         .task { await ai.refresh() }
         .confirmationDialog("Remove the private AI model?", isPresented: $confirmRemove) {
             Button("Remove Model", role: .destructive) { Task { await ai.removeModel() } }
@@ -432,6 +436,86 @@ struct TidySettings: View {
     }
 }
 
+// MARK: - Own key
+
+struct OwnKeySection: View {
+    @Environment(AppModel.self) private var model
+    @State private var provider: CloudProvider = .anthropic
+    @State private var key = ""
+    @State private var checking = false
+    @State private var problem: String?
+    @State private var confirmRemove = false
+
+    var body: some View {
+        @Bindable var model = model
+        Section {
+            if model.hasCloudKey {
+                LabeledContent("Provider", value: model.cloudProvider.displayName)
+                LabeledContent("Key") {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.privateInk)
+                        Text("Saved in your Keychain").foregroundStyle(Palette.inkMuted)
+                    }
+                }
+                TextField("Model", text: $model.cloudModel, prompt: Text(model.cloudProvider.defaultModel))
+                Toggle(isOn: $model.askBeforeSending) {
+                    Text("Ask before sending anything")
+                    Text("Shows exactly what will be sent each time. Only your words, folder names and a few short excerpts are ever sent, never whole files.")
+                }
+                HStack {
+                    Spacer()
+                    Button("Remove Key…", role: .destructive) { confirmRemove = true }
+                }
+            } else {
+                Picker("Provider", selection: $provider) {
+                    ForEach(CloudProvider.allCases) { Text($0.displayName).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                SecureField("Paste your \(provider.displayName) API key", text: $key)
+                    .textFieldStyle(.roundedBorder)
+                if let problem {
+                    Label(problem, systemImage: "exclamationmark.circle")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Palette.problem)
+                }
+                HStack {
+                    Link("Get a key", destination: provider.keysPage)
+                        .font(.system(size: 12))
+                    Spacer()
+                    if checking { ProgressView().controlSize(.small) }
+                    Button("Check and Save") {
+                        checking = true
+                        problem = nil
+                        Task {
+                            let error = await model.saveCloudKey(key, provider: provider)
+                            checking = false
+                            if let error {
+                                problem = error.errorDescription
+                            } else {
+                                key = ""
+                            }
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty || checking)
+                }
+            }
+        } header: {
+            Text("Your own key")
+        } footer: {
+            Text("The key stays in your Mac's Keychain. FileCue checks it with a request that sends none of your files. Your provider bills you directly.")
+                .font(.system(size: 11))
+                .foregroundStyle(Palette.inkMuted)
+        }
+        .onAppear { provider = model.cloudProvider }
+        .confirmationDialog("Remove your \(model.cloudProvider.displayName) key?", isPresented: $confirmRemove) {
+            Button("Remove Key", role: .destructive) { model.removeCloudKey() }
+        } message: {
+            Text("FileCue deletes it from your Keychain and Ask Cue goes back to private AI on this Mac.")
+        }
+    }
+}
+
 // MARK: - Search
 
 struct SearchSettings: View {
@@ -440,6 +524,27 @@ struct SearchSettings: View {
     var body: some View {
         @Bindable var model = model
         Form {
+            Section {
+                Toggle(isOn: $model.readInsideFiles) {
+                    Text("Read inside files")
+                    Text("PDFs, documents and text files, so Ask Cue can find files by what they say and answer questions. On this Mac only.")
+                }
+                Toggle(isOn: $model.readPictures) {
+                    Text("Read text in photos and scans")
+                    Text("Uses Apple's text recognition on this Mac. Slower on large photo folders.")
+                }
+                .disabled(!model.readInsideFiles)
+                LabeledContent("Read so far") {
+                    Text(readingText).foregroundStyle(Palette.inkMuted)
+                }
+                HStack {
+                    Spacer()
+                    Button("Read Everything Again") { model.readEverythingAgain() }
+                        .disabled(!model.readInsideFiles)
+                }
+            } header: {
+                Text("Inside files")
+            }
             Section {
                 Toggle("Include folders in results", isOn: $model.searchIncludesFolders)
                 Toggle(isOn: $model.skipDependencyFolders) {
@@ -464,7 +569,15 @@ struct SearchSettings: View {
             }
         }
         .formStyle(.grouped)
-        .frame(height: 360)
+        .frame(height: 560)
+    }
+
+    private var readingText: String {
+        switch model.contentStatus {
+        case .off: return model.readInsideFiles ? "Waiting for your folders" : "Off"
+        case .reading(let done, let total): return "Reading \(done.formatted()) of \(total.formatted()) new or changed files…"
+        case .ready(let read, let withText): return "\(Formatters.files(read)), \(withText.formatted()) with text"
+        }
     }
 
     private var isReading: Bool {

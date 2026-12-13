@@ -5,12 +5,14 @@ import Observation
 /// Which AI Ask Cue uses to read descriptions. Search by name never uses AI.
 enum AIMode: String, CaseIterable, Identifiable {
     case privateAI
+    case ownKey
     case off
     var id: Self { self }
 
     var title: String {
         switch self {
         case .privateAI: return "Private AI on this Mac"
+        case .ownKey: return "Your own API key"
         case .off: return "No AI"
         }
     }
@@ -18,6 +20,7 @@ enum AIMode: String, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .privateAI: return "Built into FileCue. Nothing leaves your Mac. Downloads a model of about 1.9 GB once."
+        case .ownKey: return "Anthropic or OpenAI, for harder questions. FileCue shows what will be sent and asks first."
         case .off: return "Ask Cue reads your words with simple rules for dates, kinds and folders."
         }
     }
@@ -250,6 +253,8 @@ final class PrivateAI {
             schemaJSON: RenameSuggester.schemaJSON, model: model) else { return nil }
         return RenameSuggester.parse(data, currentName: currentName)
     }
+
+    var backend: LocalBackend { LocalBackend(client: client, model: model) }
 
     func interpret(_ text: String, folders: [String], rules: CueQuery) async throws -> CueQuery {
         try await client.interpret(text, model: model, folders: folders, rules: rules)

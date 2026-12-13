@@ -28,6 +28,20 @@ Type a description in the Ask Cue bar on Home, like "the slides I sent Maya in M
 - Words inside files are found with Spotlight's index, which macOS already keeps.
 - If private AI isn't set up, or you choose **No AI** in Settings, FileCue reads dates, kinds and folders with simple built-in rules.
 
+### Reading inside files and answering questions
+
+FileCue reads the text inside your PDFs, documents, and photos and scans (with Apple's text recognition) into its own index on your Mac, in `~/Library/Application Support/FileCue/content.sqlite`. It only re-reads files that changed. Ask Cue then finds files by what they say, so "health insurance card" finds `IMG_3310.png`, and answers questions in a sentence with the file, page and quoted words it came from:
+
+- "How much was invoice 1041?"
+- "Can I have a cat in my apartment?"
+- "What's my car's VIN?"
+
+The preview card also shows a short summary of the selected file.
+
+### Your own API key (optional)
+
+In Settings › AI you can use an Anthropic or OpenAI key instead of private AI, for harder questions. The key is kept in your Keychain. Before anything is sent, FileCue shows exactly what will go: your words, folder names, and a few short excerpts, never whole files. The footer says what was sent.
+
 Try it from the command line against your own folders:
 
 ```sh

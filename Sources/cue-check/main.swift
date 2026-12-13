@@ -9,6 +9,7 @@ import Foundation
 var arguments = Array(CommandLine.arguments.dropFirst())
 var requireAI = false
 var tidy = false
+var questions: [String] = []
 var model = OllamaClient.defaultModel
 var host = "http://127.0.0.1:11434"
 var queries: [String] = []
@@ -17,6 +18,7 @@ while !arguments.isEmpty {
     switch argument {
     case "--require-ai": requireAI = true
     case "--tidy": tidy = true
+    case "--ask": if !arguments.isEmpty { questions.append(arguments.removeFirst()) }
     case "--model": model = arguments.isEmpty ? model : arguments.removeFirst()
     case "--host": host = arguments.isEmpty ? host : arguments.removeFirst()
     default: queries.append(argument)
@@ -66,6 +68,39 @@ for text in queries {
         print("  without \(relax.filter.label): \(relax.count) results")
     }
 }
+if !questions.isEmpty {
+    print("\nReading inside files")
+    let dbURL = FileManager.default.temporaryDirectory.appendingPathComponent("cue-check-\(UUID().uuidString).sqlite")
+    let store = try ContentStore(url: dbURL)
+    let started = Date()
+    let read = ContentIndexer.run(index: index, store: store, includeImages: true)
+    let counts = store.counts()
+    print(String(format: "  read %d files (%d with text) in %.1fs", read, counts.withText, Date().timeIntervalSince(started)))
+    let backend = LocalBackend(client: client, model: model)
+    for question in questions {
+        print("\nQ: \(question)")
+        let rules = RuleReader(folderNames: folders).read(question)
+        var reading = rules
+        if aiReady, let q = try? await CueReading.interpret(question, backend: backend, folders: folders, rules: rules) { reading = q }
+        let terms = CueAnswering.searchTerms(for: question, reading: reading)
+        let excerpts = store.chunks(matching: terms, limit: 6)
+        print("  looked for: \(terms.joined(separator: ", ")); \(excerpts.count) excerpts from \(Set(excerpts.map(\.name)).sorted().joined(separator: ", "))")
+        guard aiReady, !excerpts.isEmpty else { continue }
+        let t0 = Date()
+        if let data = try? await backend.json(system: CueAnswering.system(), user: CueAnswering.user(question: question, excerpts: excerpts),
+                                               schemaJSON: CueAnswering.schemaJSON),
+           let answer = CueAnswering.parse(data, excerpts: excerpts) {
+            let page = answer.source?.page.map { ", page \($0)" } ?? ""
+            print(String(format: "  A (%.1fs): ", Date().timeIntervalSince(t0)) + answer.text)
+            print("     from \(answer.source?.name ?? "?")\(page); quote: \(answer.quote ?? "-")")
+        } else {
+            print("  A: (no answer)")
+            if requireAI { failures += 1 }
+        }
+    }
+    try? FileManager.default.removeItem(at: dbURL)
+}
+
 if tidy {
     print("\nTidy")
     let groups = DuplicateFinder.find(in: index)

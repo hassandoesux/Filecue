@@ -27,6 +27,9 @@ struct PreviewContent: View {
     @State private var summary: FolderSummary?
     @State private var folderBytes: Int64?
     @State private var images: [URL] = []
+    @State private var aiSummary: String?
+    @State private var isSummarizing = false
+    @State private var summaryTried = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -61,6 +64,14 @@ struct PreviewContent: View {
                                 .lineLimit(2)
                                 .truncationMode(.middle)
                                 .textSelection(.enabled)
+                        }
+
+                        if !item.isDirectory {
+                            SummaryBlock(summary: aiSummary, isWorking: isSummarizing, tried: summaryTried,
+                                         canAsk: model.localBackend != nil || model.cloudBackend != nil,
+                                         provider: model.localBackend != nil ? nil : model.cloudBackend?.providerName) {
+                                Task { await summarize(allowCloud: true) }
+                            }
                         }
 
                         VStack(alignment: .leading, spacing: 10) {
@@ -106,7 +117,10 @@ struct PreviewContent: View {
             let includeHidden = model.showHiddenFiles
             let loaded = await Task.detached { FileItem(url: target) }.value
             item = loaded
-            guard loaded.isDirectory else { return }
+            guard loaded.isDirectory else {
+                if model.localBackend != nil { await summarize(allowCloud: false) }
+                return
+            }
             let details = await Task.detached { () -> (FolderSummary, Int64, [URL]) in
                 let items = (try? DirectoryLister.list(target, includeHidden: includeHidden)) ?? []
                 var summary = FolderSummary()
@@ -132,6 +146,14 @@ struct PreviewContent: View {
     }
 
     /// "Folder, 4 items, 8.9 MB." or "PNG image, 2.1 MB."
+    private func summarize(allowCloud: Bool) async {
+        guard !isSummarizing else { return }
+        isSummarizing = true
+        aiSummary = await model.summary(for: url, allowCloud: allowCloud)
+        isSummarizing = false
+        summaryTried = true
+    }
+
     private func description(for item: FileItem) -> String {
         if item.isDirectory {
             var parts = ["Folder"]
@@ -157,6 +179,49 @@ struct InfoRow: View {
                 .foregroundStyle(Palette.ink)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// "Summary" in the preview card, written by private AI or, when asked, your own key.
+struct SummaryBlock: View {
+    let summary: String?
+    let isWorking: Bool
+    let tried: Bool
+    let canAsk: Bool
+    /// The cloud provider's name when the summary would be sent there.
+    let provider: String?
+    let summarize: () -> Void
+
+    var body: some View {
+        if summary != nil || isWorking || canAsk {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Image(systemName: "sparkles").foregroundStyle(Palette.cue)
+                    Text("Summary").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.inkMuted)
+                }
+                if let summary {
+                    Text(summary)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Palette.ink)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if isWorking {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.mini)
+                        Text("Reading…").font(.system(size: 12)).foregroundStyle(Palette.inkMuted)
+                    }
+                } else if tried && provider == nil {
+                    Text("There isn't enough text in this file to summarise.")
+                        .font(.system(size: 12)).foregroundStyle(Palette.inkMuted)
+                } else {
+                    Button(provider.map { "Summarise with \($0)…" } ?? "Summarise", action: summarize)
+                        .controlSize(.small)
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Palette.paper))
         }
     }
 }

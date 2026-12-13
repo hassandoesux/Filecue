@@ -51,7 +51,11 @@ struct HomeView: View {
             return count == 0 ? "Reading your folders…" : "Reading your folders… \(count.formatted()) so far"
         case .idle, .ready:
             let folders = model.library.roots.count
-            return "Ask Cue about \(Formatters.files(model.index.fileCount)) in \(folders == 1 ? "1 folder" : "\(folders) folders"). It runs on this Mac."
+            let base = "Ask Cue about \(Formatters.files(model.index.fileCount)) in \(folders == 1 ? "1 folder" : "\(folders) folders")."
+            if case .reading(let done, let total) = model.contentStatus, total > 0 {
+                return base + " Reading inside them: \(done.formatted()) of \(total.formatted())."
+            }
+            return base + (model.aiMode == .ownKey ? " Asks before anything is sent." : " It runs on this Mac.")
         }
     }
 }

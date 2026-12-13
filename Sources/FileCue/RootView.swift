@@ -33,6 +33,10 @@ struct RootView: View {
         .toolbarBackground(.hidden, for: .windowToolbar)
         .background(WindowStyler())
         .overlay(alignment: .bottom) { NoticeBanner() }
+        .sheet(item: $model.pendingConsent) { request in
+            ConsentSheet(request: request)
+                .environment(model)
+        }
         .sheet(item: $model.pendingCue) { pending in
             CueIntroSheet(pending: pending)
                 .environment(model)

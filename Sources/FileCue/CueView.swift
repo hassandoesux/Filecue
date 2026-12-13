@@ -10,6 +10,13 @@ struct CueView: View {
     @State private var removed: [CueFilter.Part] = []
     @State private var outcome: CueOutcome?
     @State private var isMatching = false
+    @State private var answer: CueAnswer?
+    @State private var isAnswering = false
+    @State private var answerTried = false
+    @State private var sentTo: String?
+    @State private var excerpts: [ContentChunk] = []
+
+    private var isQuestion: Bool { CueAnswering.isQuestion(text) }
 
     private var query: CueQuery? {
         reading.map { base in removed.reduce(base) { $0.removing($1) } }
@@ -18,6 +25,11 @@ struct CueView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
+            if isQuestion && reading != nil && (isAnswering || answerTried) {
+                AnswerCard(answer: answer, isAnswering: isAnswering, hasAI: model.hasAI, readingFiles: isReadingFiles)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 12)
+            }
             if model.aiMode == .privateAI && !model.ai.status.isReady && model.ai.status != .checking {
                 AISetupCard()
                     .padding(.horizontal, 24)
@@ -41,7 +53,21 @@ struct CueView: View {
             reading = nil
             outcome = nil
             removed = []
+            answer = nil
+            answerTried = false
+            sentTo = nil
+            excerpts = []
             reading = await model.interpret(text)
+        }
+        .task(id: reading == nil ? "" : "answer|\(text)") {
+            guard let reading, isQuestion, !answerTried else { return }
+            isAnswering = true
+            let result = await model.answer(text, reading: reading)
+            answer = result.answer
+            sentTo = result.sentTo
+            excerpts = result.excerpts
+            isAnswering = false
+            answerTried = true
         }
         .task(id: matchKey) {
             guard let query else { return }
@@ -84,7 +110,9 @@ struct CueView: View {
                 Button("Search by Name Instead") { model.searchText = text }
             }
         } else if let outcome {
-            if outcome.results.isEmpty {
+            if outcome.results.isEmpty && !sourceResults.isEmpty {
+                CueResultsTable(results: sourceResults, sizes: outcome.sizes)
+            } else if outcome.results.isEmpty {
                 NoMatchesView(query: query, relaxation: outcome.relaxation) { part in
                     removed.append(part)
                 }
@@ -131,11 +159,32 @@ struct CueView: View {
         .background(Palette.paper)
     }
 
+    private var isReadingFiles: Bool {
+        if case .reading = model.contentStatus { return true }
+        return false
+    }
+
+    /// For a question with no matching files: the files the answer was looked for in.
+    private var sourceResults: [CueResult] {
+        guard isQuestion, !excerpts.isEmpty else { return [] }
+        var seen = Set<String>()
+        let byPath = Dictionary(model.index.entries.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
+        return excerpts.compactMap { chunk in
+            guard seen.insert(chunk.path).inserted, let entry = byPath[chunk.path] else { return nil }
+            let page = chunk.page.map { " on page \($0)" } ?? ""
+            return CueResult(entry: entry, reasons: ["Mentions words from your question\(page)"], score: 0)
+        }
+    }
+
     private var privacyLine: String {
+        if let sentTo {
+            return "Sent to \(sentTo): your question and \(excerpts.count) short excerpt\(excerpts.count == 1 ? "" : "s"). No whole files."
+        }
         let fallback: CueQuery.Reader = model.aiMode == .privateAI && model.ai.status.isReady ? .privateAI : .rules
         switch query?.reader ?? fallback {
         case .privateAI: return "Handled on this Mac by private AI. Nothing was sent."
         case .rules: return "Read on this Mac with simple rules, without AI. Nothing was sent."
+        case .cloud: return "Your words were sent to \(model.cloudProvider.displayName) to read them. Your files were not."
         }
     }
 }
@@ -504,7 +553,33 @@ struct AIStatusCard: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        if model.aiMode == .privateAI && model.ai.status != .checking {
+        if model.aiMode == .ownKey {
+            Button {
+                UserDefaults.standard.set("ai", forKey: "settingsTab")
+                openSettings()
+            } label: {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "key")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Palette.link)
+                        .frame(width: 14)
+                        .padding(.top, 2)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(model.hasCloudKey ? "Using your \(model.cloudProvider.displayName) key" : "Add your API key")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Palette.ink)
+                        Text(model.hasCloudKey ? (model.askBeforeSending ? "Asks before sending" : "Sends without asking") : "In Settings › AI")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Palette.inkMuted)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.surface2))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else if model.aiMode == .privateAI && model.ai.status != .checking {
             let status = model.ai.status
             let ready = status.isReady
             Button {
@@ -565,5 +640,146 @@ struct AIStatusCard: View {
         case .starting: return "Built into FileCue"
         default: return "Set up in Settings"
         }
+    }
+}
+
+/// The answer to a question, with where it came from.
+struct AnswerCard: View {
+    let answer: CueAnswer?
+    let isAnswering: Bool
+    let hasAI: Bool
+    let readingFiles: Bool
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(Palette.cue)
+                .frame(width: 22)
+                .padding(.top, 1)
+            VStack(alignment: .leading, spacing: 8) {
+                if isAnswering {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("Finding the answer in your files…")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Palette.inkMuted)
+                    }
+                } else if let answer {
+                    Text(answer.text)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Palette.ink)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let quote = answer.quote {
+                        Text("“\(quote)”")
+                            .font(.system(size: 12))
+                            .italic()
+                            .foregroundStyle(Palette.inkMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let source = answer.source {
+                        Button {
+                            model.selection = [URL(fileURLWithPath: source.path)]
+                            model.showPreview = true
+                        } label: {
+                            HStack(spacing: 6) {
+                                FileIcon(url: URL(fileURLWithPath: source.path), isFolder: false, size: 16)
+                                Text(source.name).lineLimit(1)
+                                if let page = source.page { Text("page \(page)").foregroundStyle(Palette.inkMuted) }
+                            }
+                            .font(.system(size: 12, weight: .medium))
+                            .padding(.horizontal, 10)
+                            .frame(height: 26)
+                            .background(Capsule().fill(Palette.mist))
+                        }
+                        .buttonStyle(.plain)
+                        .help("Show this file")
+                        .contextMenu {
+                            Button("Open") { model.open(URL(fileURLWithPath: source.path)) }
+                            Button("Show in Finder") { model.reveal([URL(fileURLWithPath: source.path)]) }
+                        }
+                    }
+                } else {
+                    Text(message)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Palette.inkMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.paper))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.line))
+    }
+
+    private var message: String {
+        if !hasAI {
+            return "To answer questions, Ask Cue needs private AI or your own key (Settings › AI). These files mention your words:"
+        }
+        if readingFiles {
+            return "Cue couldn't find the answer yet. It's still reading inside your files, so try again in a little while."
+        }
+        return "Cue couldn't find the answer in your files. These files mention your words:"
+    }
+}
+
+/// Shown before anything goes to the person's cloud provider: exactly what will be sent.
+struct ConsentSheet: View {
+    let request: ConsentRequest
+    @Environment(AppModel.self) private var model
+    @State private var dontAsk = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.up.forward.circle")
+                    .font(.system(size: 20))
+                    .foregroundStyle(Palette.link)
+                Text("Send to \(request.provider)?")
+                    .font(.system(size: 17, weight: .semibold))
+            }
+            Text("To \(request.purpose), FileCue would send this to \(request.provider) with your key. Nothing else leaves your Mac.")
+                .font(.system(size: 13))
+                .foregroundStyle(Palette.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(request.items.enumerated()), id: \.offset) { _, item in
+                        Text(item)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Palette.ink)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(10)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(Palette.surface2))
+                    }
+                }
+            }
+            .frame(maxHeight: 260)
+            HStack {
+                Toggle("Don't ask again", isOn: $dontAsk)
+                    .toggleStyle(.checkbox)
+                    .font(.system(size: 12))
+                Spacer()
+                Button("Don't Send") {
+                    request.resolve(false)
+                    model.pendingConsent = nil
+                }
+                .keyboardShortcut(.cancelAction)
+                Button("Send") {
+                    if dontAsk { model.askBeforeSending = false }
+                    request.resolve(true)
+                    model.pendingConsent = nil
+                }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(24)
+        .frame(width: 500)
+        .onDisappear { request.resolve(false) }
     }
 }

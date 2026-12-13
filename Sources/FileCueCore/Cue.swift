@@ -577,6 +577,12 @@ public struct CueResult: Identifiable, Hashable, Sendable {
     public let reasons: [String]
     public let score: Int
     public var id: URL { entry.url }
+
+    public init(entry: IndexEntry, reasons: [String], score: Int) {
+        self.entry = entry
+        self.reasons = reasons
+        self.score = score
+    }
 }
 
 public struct CueRelaxation: Equatable, Sendable {

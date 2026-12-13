@@ -192,10 +192,10 @@ final class AppModel {
         didSet {
             Pref.set(aiMode.rawValue, "aiMode")
             cueCache.removeAll()
-            if aiMode == .off {
-                AIEngine.shared.stop()
-            } else {
+            if aiMode == .privateAI {
                 Task { await ai.refresh(downloadIfNeeded: true) }
+            } else {
+                AIEngine.shared.stop()
             }
         }
     }
@@ -205,6 +205,31 @@ final class AppModel {
     }
     var pendingCue: PendingCue?
     private var cueCache: [String: CueQuery] = [:]
+
+    // MARK: Own key and reading inside files
+
+    var cloudProvider: CloudProvider {
+        didSet { Pref.set(cloudProvider.rawValue, "cloudProvider"); hasCloudKey = Keychain.get(cloudProvider.rawValue) != nil }
+    }
+    var cloudModel: String {
+        didSet { Pref.set(cloudModel, "cloudModel") }
+    }
+    /// Show what will be sent and ask, every time. On by default.
+    var askBeforeSending: Bool {
+        didSet { Pref.set(askBeforeSending, "askBeforeSending") }
+    }
+    var hasCloudKey = false
+    var pendingConsent: ConsentRequest?
+
+    let content: ContentStore? = try? ContentStore(url: ContentStore.standardURL)
+    var readInsideFiles: Bool {
+        didSet { Pref.set(readInsideFiles, "readInsideFiles"); startContentIndexing() }
+    }
+    var readPictures: Bool {
+        didSet { Pref.set(readPictures, "readPictures"); startContentIndexing() }
+    }
+    var contentStatus: ContentStatus = .off
+    var contentCancel: CancelToken?
 
     // MARK: Tidy (the agent's file changes)
 
@@ -258,9 +283,15 @@ final class AppModel {
         self.searchIncludesFolders = Pref.bool(Pref.searchIncludesFolders, true)
         self.aiMode = Pref.value("aiMode", AIMode.privateAI)
         self.cueIntroSeen = Pref.bool("cueIntroSeen", false)
+        self.cloudProvider = Pref.value("cloudProvider", CloudProvider.anthropic)
+        self.cloudModel = defaults.string(forKey: "cloudModel") ?? ""
+        self.askBeforeSending = Pref.bool("askBeforeSending", true)
+        self.readInsideFiles = Pref.bool("readInsideFiles", true)
+        self.readPictures = Pref.bool("readPictures", true)
         self.autoTrashCopies = Pref.bool("autoTrashCopies", true)
         self.autoRename = Pref.bool("autoRename", false)
         self.activity = activityStore.load()
+        self.hasCloudKey = Keychain.get(cloudProvider.rawValue) != nil
         if defaults.bool(forKey: "FileCueStartTidy") { destination = .tidy }
         if let cue = defaults.string(forKey: "FileCueStartCue") {
             destination = .cue(cue)
@@ -587,6 +618,18 @@ final class AppModel {
         if let cached = cueCache[text] { return cached }
         let folders = CueMatcher.folderNames(index: index, library: library)
         let rules = RuleReader(folderNames: folders).read(text)
+        if let cloud = cloudBackend {
+            let items = ["Your words: “\(text)”", "The names of your folders, so it can tell which one you mean: \(folders.prefix(12).joined(separator: ", "))\(folders.count > 12 ? "…" : "")"]
+            guard await requestConsent(purpose: "read your description", items: items) else { return rules }
+            do {
+                let query = try await CueReading.interpret(text, backend: cloud, folders: folders, rules: rules)
+                cueCache[text] = query
+                return query
+            } catch {
+                notice = ((error as? LocalizedError)?.errorDescription ?? "Your provider couldn't read that.") + " FileCue used simple rules instead."
+                return rules
+            }
+        }
         guard aiMode == .privateAI, ai.status.isReady else { return rules }
         do {
             let query = try await ai.interpret(text, folders: folders, rules: rules)
@@ -605,8 +648,8 @@ final class AppModel {
     func match(_ query: CueQuery) async -> CueOutcome {
         let index = self.index
         let library = self.library
+        let content = await contentHits(for: query)
         return await Task.detached(priority: .userInitiated) {
-            let content = SpotlightSearch.hits(for: query, roots: library.roots.map(\.path))
             var results = CueMatcher.match(query, in: index, library: library, content: content)
             var isLoose = false
             if results.isEmpty {
@@ -813,6 +856,7 @@ final class AppModel {
             recentFiles = result.2
             indexStatus = .ready
             duplicates = nil
+            startContentIndexing()
             if !didAutoTidy {
                 didAutoTidy = true
                 Task { await autoTidy() }

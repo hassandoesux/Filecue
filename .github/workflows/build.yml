@@ -50,8 +50,15 @@ jobs:
       - name: Ask Cue end to end
         continue-on-error: true
         run: |
+          python3 -m pip install --quiet --break-system-packages pillow 2>/dev/null || python3 -m pip install --quiet pillow 2>/dev/null || true
           python3 scripts/make-demo-folders.py "$HOME/FileCueDemo"
           swift run cue-check --require-ai --tidy --host http://127.0.0.1:11435 \
+            --ask "How much was invoice 1041?" \
+            --ask "Can I have a cat in my apartment?" \
+            --ask "How much did I pay in estimated taxes for 2025?" \
+            --ask "What's my car's VIN?" \
+            --ask "What's my health insurance member ID?" \
+            --ask "When did I buy the couch and how much was it?" \
             "invoices from Northwind" \
             "photos from the Lisbon offsite" \
             "the lease agreement I downloaded" \

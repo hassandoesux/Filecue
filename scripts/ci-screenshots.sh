@@ -38,6 +38,9 @@ WAIT=12 shot 18-cue-ai-not-ready -cueIntroSeen YES -aiModel missing-model:1b -ai
 shot 21-tidy-duplicates -FileCueStartTidy YES -tidyTab duplicates -autoTrashCopies NO
 shot 22-tidy-sizes -FileCueStartTidy YES -tidyTab sizes
 shot 23-tidy-activity -FileCueStartTidy YES -tidyTab activity
+WAIT=45 shot 24-cue-answer -cueIntroSeen YES -FileCueStartCue "How much was invoice 1041?"
+WAIT=30 shot 25-cue-insurance-card -cueIntroSeen YES -FileCueStartCue "health insurance card"
+shot 26-settings-search-reading -FileCueOpenSettings YES -settingsTab search
 shot 19-settings-ai -FileCueOpenSettings YES -settingsTab ai
 shot 20-settings-ai-not-ready -FileCueOpenSettings YES -settingsTab ai -aiModel missing-model:1b -aiAutoDownload NO
 
