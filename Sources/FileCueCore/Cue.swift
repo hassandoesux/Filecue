@@ -554,8 +554,8 @@ public enum CueMatcher {
     public static func match(_ query: CueQuery, in index: NameIndex, library: Library,
                              content: [String: Set<String>] = [:], now: Date = Date(), limit: Int = 300) -> [CueResult] {
         guard !query.isEmpty else { return [] }
-        let folderPaths = query.folder.map { folderPaths(named: $0, index: index, library: library) }
-        if let folderPaths, folderPaths.isEmpty { return [] }
+        let scope: [String]? = query.folder.map { CueMatcher.folderPaths(named: $0, index: index, library: library) }
+        if let scope, scope.isEmpty { return [] }
         let kinds = Set(query.kinds)
         let mentionTokens = query.mentions.map { NameMatcher.tokens($0) }
         let keywordTokens = query.keywords.map { [NameMatcher.fold($0)] }
@@ -573,9 +573,9 @@ public enum CueMatcher {
                 if let after = query.after, modified < after { continue }
                 if let before = query.before, modified >= before { continue }
             }
-            if let folderPaths {
+            if let scope {
                 // Inside the folder, not the folder itself.
-                if folderPaths.contains(entry.path) || !folderPaths.contains(where: { isPath(entry.path, within: $0) }) { continue }
+                if scope.contains(entry.path) || !scope.contains(where: { isPath(entry.path, within: $0) }) { continue }
             }
 
             var score = 0
@@ -647,12 +647,20 @@ public enum CueMatcher {
 
     /// Names FileCue tells the model about: added folders and their subfolders, shallowest first.
     public static func folderNames(index: NameIndex, library: Library, limit: Int = 80) -> [String] {
-        var names = library.roots.map(\.name)
-        let rootDepths = Dictionary(uniqueKeysWithValues: library.roots.map { ($0.id, $0.path.split(separator: "/").count) })
-        let subfolders = index.entries
-            .filter(\.isDirectory)
-            .map { ($0.name, $0.path.split(separator: "/").count - (rootDepths[$0.rootID] ?? 0)) }
-            .sorted { $0.1 != $1.1 ? $0.1 < $1.1 : $0.0.localizedStandardCompare($1.0) == .orderedAscending }
+        var names: [String] = library.roots.map(\.name)
+        var rootDepths: [UUID: Int] = [:]
+        for root in library.roots {
+            rootDepths[root.id] = root.path.split(separator: "/").count
+        }
+        var subfolders: [(name: String, depth: Int)] = []
+        for entry in index.entries where entry.isDirectory {
+            let depth = entry.path.split(separator: "/").count - (rootDepths[entry.rootID] ?? 0)
+            subfolders.append((name: entry.name, depth: depth))
+        }
+        subfolders.sort { a, b in
+            if a.depth != b.depth { return a.depth < b.depth }
+            return a.name.localizedStandardCompare(b.name) == .orderedAscending
+        }
         for (name, _) in subfolders where !names.contains(name) {
             names.append(name)
             if names.count >= limit { break }
