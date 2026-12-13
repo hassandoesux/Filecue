@@ -68,7 +68,10 @@ if [[ "${FILECUE_SKIP_AI:-}" != "1" ]]; then
   LICENSES="$APP/Contents/Resources/Ollama Licenses"
   mkdir -p "$LICENSES"
   cp "$CACHE/Ollama-LICENSE-$OLLAMA_VERSION.txt" "$LICENSES/LICENSE" 2>/dev/null || true
-  find "$ENGINE" -maxdepth 1 -type f \( -name '*LICENSE*' -o -name '*.txt' -o -name '*.md' \) -exec mv {} "$LICENSES"/ \;
+  # Anything that isn't a program or library (licences, notices) goes to Resources.
+  find "$ENGINE" -type f | while read -r f; do
+    if ! file -b "$f" | grep -q "Mach-O"; then mv "$f" "$LICENSES"/; fi
+  done
   echo "Bundled Ollama engine:"
   ls -la "$ENGINE" | head -20
   "$ENGINE/ollama" --version || true
