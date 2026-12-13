@@ -34,9 +34,9 @@ shot 14-settings-search -FileCueOpenSettings YES -settingsTab search
 WAIT=30 shot 15-cue-results -cueIntroSeen YES -FileCueStartCue "invoices from Northwind"
 WAIT=30 shot 16-cue-photos -cueIntroSeen YES -FileCueStartCue "photos from the Lisbon offsite"
 WAIT=30 shot 17-cue-no-matches -cueIntroSeen YES -FileCueStartCue "spreadsheets mentioning Lisbon in Work"
-WAIT=12 shot 18-cue-ai-not-ready -cueIntroSeen YES -aiModel missing-model:1b -FileCueStartCue "invoices from last month"
+WAIT=12 shot 18-cue-ai-not-ready -cueIntroSeen YES -aiModel missing-model:1b -aiAutoDownload NO -FileCueStartCue "invoices from last month"
 shot 19-settings-ai -FileCueOpenSettings YES -settingsTab ai
-shot 20-settings-ai-not-ready -FileCueOpenSettings YES -settingsTab ai -aiModel missing-model:1b
+shot 20-settings-ai-not-ready -FileCueOpenSettings YES -settingsTab ai -aiModel missing-model:1b -aiAutoDownload NO
 
 # First launch, before any folder is added.
 mv "$SUPPORT/library.json" "$SUPPORT/library.saved.json"

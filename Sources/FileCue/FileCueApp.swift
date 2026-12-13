@@ -12,7 +12,9 @@ struct FileCueApp: App {
             RootView()
                 .environment(model)
                 .environment(\.animatesFolders, model.animateFolders)
-                .task { await model.ai.refresh() }
+                .task {
+                    if model.aiMode == .privateAI { await model.ai.refresh(downloadIfNeeded: true) }
+                }
                 .onAppear {
                     model.applyTheme()
                     // Used by the screenshot job: `-FileCueOpenSettings YES -settingsTab appearance`.
@@ -25,7 +27,7 @@ struct FileCueApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                     // Pick up changes made in Finder while FileCue was in the background.
                     model.reloadListings()
-                    Task { await model.ai.refresh() }
+                    Task { await model.ai.refresh(downloadIfNeeded: model.aiMode == .privateAI) }
                 }
         }
         .defaultSize(width: 1240, height: 780)
@@ -45,6 +47,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Needed when running the bare executable (swift run, or Xcode with Package.swift).
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        // Stop FileCue's own AI engine. A separately installed Ollama is left alone.
+        AIEngine.shared.stop()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

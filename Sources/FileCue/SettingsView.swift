@@ -341,6 +341,7 @@ struct AISettings: View {
                             .foregroundStyle(ai.status.isReady ? Palette.privateInk : Palette.inkMuted)
                     }
                     LabeledContent("Model", value: ai.model)
+                    LabeledContent("Engine", value: ai.isBuiltIn ? "Built into FileCue (Ollama)" : "Ollama on this Mac")
                     if case .ready(let bytes?) = ai.status {
                         LabeledContent("Disk used", value: Formatters.bytes(bytes))
                     }
@@ -369,13 +370,14 @@ struct AISettings: View {
         .confirmationDialog("Remove the private AI model?", isPresented: $confirmRemove) {
             Button("Remove Model", role: .destructive) { Task { await ai.removeModel() } }
         } message: {
-            Text("This deletes \(ai.model) from Ollama and frees its disk space. Ollama stays installed, and Ask Cue uses simple rules until you download the model again.")
+            Text("This deletes \(ai.model) and frees its disk space. Ask Cue uses simple rules until you download it again from this tab.")
         }
     }
 
     private func statusText(_ status: PrivateAI.Status) -> String {
         switch status {
         case .checking: return "Checking…"
+        case .starting: return "Starting…"
         case .notInstalled: return "Ollama isn't installed"
         case .notRunning: return "Ollama isn't running"
         case .needsModel: return "Model not downloaded"
@@ -462,6 +464,9 @@ struct AboutSettings: View {
                 .padding(.top, 4)
             Link("Source code on GitHub", destination: URL(string: "https://github.com/hassandoesux/Filecue")!)
                 .font(.system(size: 12))
+            Text("Private AI runs on Ollama, included under the MIT License.")
+                .font(.system(size: 11))
+                .foregroundStyle(Palette.inkMuted)
             PrivacyBadge()
                 .padding(.top, 6)
         }

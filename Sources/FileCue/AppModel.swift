@@ -183,7 +183,15 @@ final class AppModel {
 
     let ai = PrivateAI()
     var aiMode: AIMode {
-        didSet { Pref.set(aiMode.rawValue, "aiMode"); cueCache.removeAll() }
+        didSet {
+            Pref.set(aiMode.rawValue, "aiMode")
+            cueCache.removeAll()
+            if aiMode == .off {
+                AIEngine.shared.stop()
+            } else {
+                Task { await ai.refresh(downloadIfNeeded: true) }
+            }
+        }
     }
     /// Off once the person ticks "Don't show this again" in the introduction.
     var cueIntroSeen: Bool {

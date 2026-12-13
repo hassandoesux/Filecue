@@ -17,9 +17,68 @@ enum AIMode: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .privateAI: return "Nothing leaves your Mac. Runs in Ollama, a free app, with a model of about 1.9 GB."
+        case .privateAI: return "Built into FileCue. Nothing leaves your Mac. Downloads a model of about 1.9 GB once."
         case .off: return "Ask Cue reads your words with simple rules for dates, kinds and folders."
         }
+    }
+}
+
+/// The AI engine that ships inside FileCue.app (Ollama's command-line server).
+/// FileCue runs its own copy on its own port, with models in its own folder,
+/// so it never touches an Ollama the person may have installed separately.
+final class AIEngine: @unchecked Sendable {
+    static let shared = AIEngine()
+    static let port = 11435
+
+    private let lock = NSLock()
+    private var process: Process?
+
+    /// Contents/Helpers/ollama/ollama, when FileCue runs as a built app.
+    static var bundledExecutable: URL? {
+        let url = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/ollama/ollama")
+        return FileManager.default.isExecutableFile(atPath: url.path) ? url : nil
+    }
+
+    static var supportDirectory: URL {
+        LibraryStore.standard.fileURL.deletingLastPathComponent()
+    }
+
+    static var modelsDirectory: URL { supportDirectory.appendingPathComponent("Models", isDirectory: true) }
+    static var logFile: URL { supportDirectory.appendingPathComponent("ai-engine.log") }
+
+    var isRunning: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return process?.isRunning == true
+    }
+
+    func start() throws {
+        lock.lock(); defer { lock.unlock() }
+        guard process?.isRunning != true, let executable = Self.bundledExecutable else { return }
+        let fm = FileManager.default
+        try fm.createDirectory(at: Self.modelsDirectory, withIntermediateDirectories: true)
+        if !fm.fileExists(atPath: Self.logFile.path) { fm.createFile(atPath: Self.logFile.path, contents: nil) }
+        let log = try FileHandle(forWritingTo: Self.logFile)
+        log.seekToEndOfFile()
+
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = ["serve"]
+        var environment = ProcessInfo.processInfo.environment
+        environment["OLLAMA_HOST"] = "127.0.0.1:\(Self.port)"
+        environment["OLLAMA_MODELS"] = Self.modelsDirectory.path
+        environment["OLLAMA_KEEP_ALIVE"] = "15m"
+        environment["OLLAMA_NOHISTORY"] = "1"
+        process.environment = environment
+        process.standardOutput = log
+        process.standardError = log
+        try process.run()
+        self.process = process
+    }
+
+    func stop() {
+        lock.lock(); defer { lock.unlock() }
+        if process?.isRunning == true { process?.terminate() }
+        process = nil
     }
 }
 
@@ -29,11 +88,13 @@ enum AIMode: String, CaseIterable, Identifiable {
 final class PrivateAI {
     enum Status: Equatable {
         case checking
-        /// Ollama isn't on this Mac.
+        /// FileCue's built-in engine is starting.
+        case starting
+        /// No built-in engine (a development build) and no Ollama on this Mac.
         case notInstalled
-        /// Ollama is installed but not answering.
+        /// No built-in engine, and Ollama is installed but closed.
         case notRunning
-        /// Ollama runs, but FileCue's model isn't downloaded.
+        /// The engine runs, but the model isn't downloaded yet.
         case needsModel
         case downloading(completed: Int64, total: Int64)
         case ready(diskBytes: Int64?)
@@ -47,11 +108,22 @@ final class PrivateAI {
 
     private(set) var status: Status = .checking
     let model: String
-    private let client = OllamaClient()
+    /// True when the engine ships inside FileCue.app.
+    let isBuiltIn: Bool
+    private let client: OllamaClient
     private var download: Task<Void, Never>?
+
+    /// Off after the person cancels a download, so it doesn't start again by itself.
+    var autoDownload: Bool {
+        get { UserDefaults.standard.object(forKey: "aiAutoDownload") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "aiAutoDownload") }
+    }
 
     init() {
         model = UserDefaults.standard.string(forKey: "aiModel") ?? OllamaClient.defaultModel
+        isBuiltIn = AIEngine.bundledExecutable != nil
+        let port = isBuiltIn ? AIEngine.port : 11434
+        client = OllamaClient(baseURL: URL(string: "http://127.0.0.1:\(port)")!)
     }
 
     var isDownloading: Bool {
@@ -59,16 +131,38 @@ final class PrivateAI {
         return false
     }
 
-    func refresh() async {
+    /// Checks the engine and model; starts the built-in engine if needed, and the
+    /// first-time model download when `downloadIfNeeded` is set.
+    func refresh(downloadIfNeeded: Bool = false) async {
         guard !isDownloading else { return }
-        guard let models = await client.models() else {
-            status = OllamaClient.installedPath == nil ? .notInstalled : .notRunning
+        var models = await client.models()
+        if models == nil && isBuiltIn {
+            status = .starting
+            do {
+                try AIEngine.shared.start()
+            } catch {
+                status = .failed("FileCue's AI engine couldn't start: \(error.localizedDescription)")
+                return
+            }
+            for _ in 0..<40 {
+                try? await Task.sleep(for: .milliseconds(500))
+                models = await client.models()
+                if models != nil { break }
+            }
+        }
+        guard let models else {
+            if isBuiltIn {
+                status = .failed("FileCue's AI engine didn't start. Press Check Again, or restart FileCue.")
+            } else {
+                status = OllamaClient.installedPath == nil ? .notInstalled : .notRunning
+            }
             return
         }
         if let installed = models.first(where: { OllamaClient.matches($0.name, model) }) {
             status = .ready(diskBytes: installed.size)
         } else {
             status = .needsModel
+            if downloadIfNeeded && autoDownload { downloadModel() }
         }
     }
 
@@ -78,7 +172,7 @@ final class PrivateAI {
         }
     }
 
-    /// Opens the Ollama app, or starts `ollama serve` if only the command is installed.
+    /// For development builds without the built-in engine: opens a separately installed Ollama.
     func startOllama() async {
         guard let path = OllamaClient.installedPath else {
             status = .notInstalled
@@ -109,6 +203,7 @@ final class PrivateAI {
 
     func downloadModel() {
         guard !isDownloading else { return }
+        autoDownload = true
         status = .downloading(completed: 0, total: OllamaClient.defaultModelBytes)
         let client = client
         let model = model
@@ -133,6 +228,7 @@ final class PrivateAI {
     func cancelDownload() {
         download?.cancel()
         download = nil
+        autoDownload = false
         status = .needsModel
     }
 
@@ -143,6 +239,7 @@ final class PrivateAI {
             status = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
             return
         }
+        autoDownload = false
         await refresh()
     }
 

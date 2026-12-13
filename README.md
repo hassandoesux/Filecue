@@ -24,7 +24,7 @@ Nothing leaves your Mac. FileCue reads only the folders you add.
 
 Type a description in the Ask Cue bar on Home, like "the slides I sent Maya in March" or "invoices from last month". FileCue turns it into filters you can see: kind, dates, folder, words in the name, and people or phrases inside files. Remove any filter to widen the results.
 
-- **Private AI** reads the description with a small model (`qwen2.5:3b`, about 1.9 GB) in [Ollama](https://ollama.com), a free app that runs models on your Mac. FileCue walks you through it: install Ollama, then press Download in FileCue. Nothing is sent anywhere.
+- **Private AI is built into FileCue.** The app carries [Ollama](https://ollama.com)'s engine (MIT License) and runs its own private copy on port 11435, with models kept in `~/Library/Application Support/FileCue/Models`. The first time you open FileCue, it downloads the model (`qwen2.5:3b`, about 1.9 GB) and shows progress in the sidebar. After that it works offline, and nothing is sent anywhere. An Ollama you installed yourself is left alone.
 - Words inside files are found with Spotlight's index, which macOS already keeps.
 - If private AI isn't set up, or you choose **No AI** in Settings, FileCue reads dates, kinds and folders with simple built-in rules.
 
@@ -65,9 +65,8 @@ FileCue is a SwiftUI app packaged with Swift Package Manager. Your folder list i
 ## Roadmap
 
 1. **Bring your own key**: optional Anthropic or OpenAI key, kept in Keychain. FileCue shows exactly what is sent before it is sent.
-2. Ollama set up from inside FileCue, without a separate install.
-3. Live updates while FileCue is open (FSEvents), Quick Look on Space, Finder tags.
-4. Signed and notarised releases.
+2. Live updates while FileCue is open (FSEvents), Quick Look on Space, Finder tags.
+3. Signed and notarised releases.
 
 ## Licence
 

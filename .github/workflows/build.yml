@@ -35,19 +35,23 @@ jobs:
           path: build/FileCue.zip
           retention-days: 30
 
-      - name: Private AI (Ollama and the default model)
+      - name: Private AI (FileCue's built-in engine and the default model)
         continue-on-error: true
         run: |
-          brew install ollama
-          (ollama serve > /tmp/ollama.log 2>&1 &)
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:11434/api/tags >/dev/null && break; sleep 1; done
-          ollama pull qwen2.5:3b
+          ENGINE=build/FileCue.app/Contents/Helpers/ollama/ollama
+          export OLLAMA_HOST=127.0.0.1:11435
+          export OLLAMA_MODELS="$HOME/Library/Application Support/FileCue/Models"
+          mkdir -p "$OLLAMA_MODELS"
+          (OLLAMA_KEEP_ALIVE=15m "$ENGINE" serve > /tmp/ollama.log 2>&1 &)
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:11435/api/tags >/dev/null && break; sleep 1; done
+          "$ENGINE" pull qwen2.5:3b
+          du -sh "$OLLAMA_MODELS"
 
       - name: Ask Cue end to end
         continue-on-error: true
         run: |
           python3 scripts/make-demo-folders.py "$HOME/FileCueDemo"
-          swift run cue-check --require-ai \
+          swift run cue-check --require-ai --host http://127.0.0.1:11435 \
             "invoices from Northwind" \
             "photos from the Lisbon offsite" \
             "the lease agreement I downloaded" \

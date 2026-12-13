@@ -2,19 +2,21 @@
 // FileCue's library, printing how each description was read and the top matches.
 //
 //   swift run cue-check "invoices from last month" "the slides I sent Maya in March"
-//   swift run cue-check --require-ai --model qwen2.5:3b "…"
+//   swift run cue-check --require-ai --model qwen2.5:3b --host http://127.0.0.1:11435 "…"
 import FileCueCore
 import Foundation
 
 var arguments = Array(CommandLine.arguments.dropFirst())
 var requireAI = false
 var model = OllamaClient.defaultModel
+var host = "http://127.0.0.1:11434"
 var queries: [String] = []
 while !arguments.isEmpty {
     let argument = arguments.removeFirst()
     switch argument {
     case "--require-ai": requireAI = true
     case "--model": model = arguments.isEmpty ? model : arguments.removeFirst()
+    case "--host": host = arguments.isEmpty ? host : arguments.removeFirst()
     default: queries.append(argument)
     }
 }
@@ -28,7 +30,7 @@ let index = NameIndex.build(roots: library.roots)
 let folders = CueMatcher.folderNames(index: index, library: library)
 print("Folders: \(library.roots.map(\.name).joined(separator: ", ")), \(index.fileCount) files")
 
-let client = OllamaClient()
+let client = OllamaClient(baseURL: URL(string: host)!)
 let installed = await client.models()
 let aiReady = installed?.contains { OllamaClient.matches($0.name, model) } ?? false
 print(aiReady ? "Private AI: \(model) ready" : "Private AI: not ready, using rules only")

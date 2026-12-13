@@ -308,7 +308,7 @@ struct AISetupCard: View {
                     case .failed:
                         Button("Try Again") { Task { await ai.refresh() } }
                             .buttonStyle(.borderedProminent)
-                    case .checking, .ready:
+                    case .checking, .starting, .ready:
                         EmptyView()
                     }
                 }
@@ -330,6 +330,7 @@ struct AISetupCard: View {
         case .downloading: return "Private AI is still getting ready"
         case .failed: return "Private AI couldn't start"
         case .checking: return "Checking private AI…"
+        case .starting: return "Starting private AI…"
         case .ready: return "Private AI ready"
         }
     }
@@ -338,15 +339,17 @@ struct AISetupCard: View {
         let fallback = compact ? "" : " For now, FileCue reads your request with simple rules."
         switch status {
         case .notInstalled:
-            return "Ask Cue reads your request with a private AI model in Ollama, a free app for Mac. Install Ollama and open it once, then check again." + fallback
+            return "This development build doesn't include the AI engine. Install Ollama, a free app for Mac, and open it once, or use a build from GitHub Actions." + fallback
         case .notRunning:
             return "Ollama is installed but closed. Start it and FileCue will connect." + fallback
         case .needsModel:
-            return "FileCue uses \(model), about \(Formatters.bytes(OllamaClient.defaultModelBytes)). It downloads once and works offline after that." + fallback
+            return "Private AI is built into FileCue. It needs its model, \(model), about \(Formatters.bytes(OllamaClient.defaultModelBytes)), once. After that it works offline." + fallback
         case .downloading(let done, let total):
             return "\(Formatters.bytes(done)) of \(Formatters.bytes(total)) downloaded. Ask Cue will use it as soon as it's ready."
         case .failed(let reason):
             return reason + fallback
+        case .starting:
+            return "FileCue's AI engine is starting. This takes a few seconds."
         case .checking, .ready:
             return ""
         }
@@ -464,7 +467,7 @@ struct AIStatusRow: View {
                                 .font(.system(size: 11))
                                 .foregroundStyle(Palette.inkMuted)
                         } else {
-                            Text(status.isReady ? "Runs on this Mac" : "Set up in Settings")
+                            Text(status.isReady ? "Runs on this Mac" : status == .starting ? "Built into FileCue" : "Set up in Settings")
                                 .font(.system(size: 11))
                                 .foregroundStyle(status.isReady ? Palette.privateInk : Palette.inkMuted)
                         }
@@ -484,6 +487,7 @@ struct AIStatusRow: View {
         switch status {
         case .ready: return "Private AI ready"
         case .downloading: return "Getting private AI ready"
+        case .starting: return "Starting private AI…"
         default: return "Private AI isn't set up"
         }
     }
