@@ -484,13 +484,21 @@ public enum CuePrompt {
             }
         }
 
+        // Folders and mentions must come from the person's own words; the model
+        // sometimes borrows them from the examples or the folder list.
+        let said = NameMatcher.fold(text)
+        func grounded(_ phrase: String) -> Bool {
+            let folded = NameMatcher.fold(phrase)
+            return !folded.isEmpty && (said.contains(folded) || said.contains(RuleReader.singular(folded)))
+        }
         let folderAnswer = (answer.folder ?? "").trimmingCharacters(in: .whitespaces)
-        query.folder = folders.first { $0.caseInsensitiveCompare(folderAnswer) == .orderedSame } ?? rules.folder
+        let modelFolder = folders.first { $0.caseInsensitiveCompare(folderAnswer) == .orderedSame }
+        query.folder = rules.folder ?? modelFolder.flatMap { grounded($0) ? $0 : nil }
 
         var mentions = rules.mentions
         for raw in answer.mentions ?? [] {
             let mention = raw.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"“”")))
-            guard !mention.isEmpty, mention.count <= 60,
+            guard !mention.isEmpty, mention.count <= 60, grounded(mention),
                   !mentions.contains(where: { $0.caseInsensitiveCompare(mention) == .orderedSame }),
                   query.folder.map({ $0.caseInsensitiveCompare(mention) != .orderedSame }) ?? true
             else { continue }
@@ -500,7 +508,7 @@ public enum CuePrompt {
 
         let mentionWords = Set(mentions.flatMap { NameMatcher.tokens($0) })
         var keywords: [String] = []
-        for raw in (answer.keywords ?? []) {
+        for raw in (answer.keywords ?? []) + rules.keywords {
             for token in NameMatcher.tokens(raw) {
                 let word = RuleReader.singular(token)
                 guard word.count >= 2, !RuleReader.stopwords.contains(word), RuleReader.kindWords[word] == nil,
@@ -510,7 +518,7 @@ public enum CuePrompt {
                 keywords.append(word)
             }
         }
-        query.keywords = Array(keywords.prefix(5))
+        query.keywords = Array(keywords.prefix(6))
         return query
     }
 
@@ -560,6 +568,8 @@ public enum CueMatcher {
         let mentionTokens = query.mentions.map { NameMatcher.tokens($0) }
         let keywordTokens = query.keywords.map { [NameMatcher.fold($0)] }
         let onlyStructural = query.keywords.isEmpty && query.mentions.isEmpty
+        var rootPaths: [UUID: String] = [:]
+        for root in library.roots { rootPaths[root.id] = root.path }
 
         var results: [CueResult] = []
         for entry in index.entries {
@@ -605,6 +615,10 @@ public enum CueMatcher {
                     keywordHits += 1
                     score += 110
                     reasons.append("“\(keyword)” inside the file")
+                } else if let folderName = enclosingFolder(of: entry, matching: keywordTokens[i], rootPath: rootPaths[entry.rootID]) {
+                    keywordHits += 1
+                    score += 150
+                    reasons.append("In “\(folderName)”")
                 }
             }
             if !query.keywords.isEmpty && keywordHits == 0 { continue }
@@ -620,6 +634,17 @@ public enum CueMatcher {
             return $0.entry.sortModified > $1.entry.sortModified
         }
         return Array(results.prefix(limit))
+    }
+
+    /// The nearest folder between the root and the entry whose name matches, if any.
+    static func enclosingFolder(of entry: IndexEntry, matching tokens: [String], rootPath: String?) -> String? {
+        guard let rootPath, entry.path.hasPrefix(rootPath + "/") else { return nil }
+        let inside = entry.parentPath.dropFirst(rootPath.count).split(separator: "/")
+        for part in inside.reversed() {
+            let name = String(part)
+            if NameMatcher.score(tokens: tokens, key: NameMatcher.fold(name)) != nil { return name }
+        }
+        return nil
     }
 
     /// When nothing matches: the one filter whose removal finds the most files.

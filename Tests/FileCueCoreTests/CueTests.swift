@@ -90,7 +90,7 @@ final class CuePromptTests: XCTestCase {
         {"keywords":["Roadmap","slides","the"],"mentions":["Maya","maya"],"kinds":["presentation","bogus","pdf"],
          "after":"2026-03-01","before":"2026-03-31","folder":"work"}
         """
-        let q = try XCTUnwrap(CuePrompt.parse(Data(json.utf8), text: "x", rules: rules,
+        let q = try XCTUnwrap(CuePrompt.parse(Data(json.utf8), text: "the roadmap slides Maya sent, in work", rules: rules,
                                               folders: ["Work"], calendar: calendar))
         XCTAssertEqual(q.reader, .privateAI)
         XCTAssertEqual(q.keywords, ["roadmap"])
@@ -99,6 +99,16 @@ final class CuePromptTests: XCTestCase {
         XCTAssertEqual(q.folder, "Work")
         XCTAssertEqual(q.after, calendar.date(from: DateComponents(year: 2026, month: 3, day: 1)))
         XCTAssertEqual(q.before, calendar.date(from: DateComponents(year: 2026, month: 4, day: 1)))
+    }
+
+    func testInventedMentionsAndFoldersAreDropped() throws {
+        let rules = CueQuery(text: "x", keywords: ["offsite"], mentions: ["Lisbon"], kinds: [.image])
+        let json = #"{"keywords":["photo"],"mentions":["Lisbon","London"],"kinds":["image"],"after":"","before":"","folder":"Invoices"}"#
+        let q = try XCTUnwrap(CuePrompt.parse(Data(json.utf8), text: "photos from the Lisbon offsite", rules: rules,
+                                              folders: ["Invoices", "Offsite"], calendar: calendar))
+        XCTAssertEqual(q.mentions, ["Lisbon"])
+        XCTAssertNil(q.folder)
+        XCTAssertEqual(q.keywords, ["offsite"])
     }
 
     func testRuleDatesWinAndBadAnswersAreIgnored() throws {
@@ -136,6 +146,7 @@ final class CueMatcherTests: XCTestCase {
             entry("Invoices/Invoice 1041.pdf", daysAgo: 2),
             entry("Invoices/Summary.numbers", daysAgo: 3),
             entry("Notes.txt", daysAgo: 5),
+            entry("Hiring/Candidate notes.rtf", daysAgo: 8),
         ])
     }
 
@@ -161,6 +172,13 @@ final class CueMatcherTests: XCTestCase {
         XCTAssertEqual(CueMatcher.match(q, in: index, library: library, now: now).map(\.entry.name), ["Invoice 1041.pdf"])
         let elsewhere = CueQuery(text: "", keywords: ["invoice"], folder: "Decks")
         XCTAssertTrue(CueMatcher.match(elsewhere, in: index, library: library, now: now).isEmpty)
+    }
+
+    func testWordsMatchTheFolderAFileIsIn() {
+        let q = CueQuery(text: "", keywords: ["hiring"], kinds: [.document])
+        let results = CueMatcher.match(q, in: index, library: library, now: now)
+        XCTAssertEqual(results.map(\.entry.name), ["Candidate notes.rtf"])
+        XCTAssertEqual(results.first?.reasons, ["In “Hiring”"])
     }
 
     func testSpreadsheetKindAndRelaxation() {
