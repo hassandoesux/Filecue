@@ -129,7 +129,8 @@ public enum RenameSuggester {
         """
         You name files on a Mac. Given what is inside a file, reply with JSON only: {"name": "..."}.
         The name is 2 to 6 words that tell a person what the file is, like "Northwind Invoice 1041" or "Health Insurance Card" or "Lisbon Offsite Agenda".
-        Use the most specific facts: who it's from, what it is, a number or month if it identifies it. No file extension, no slashes, no quotes.
+        Use the most specific facts: who it's from, what it is, a number or month if it identifies it.
+        Write words with spaces, in Title Case. No underscores, no file extension, no slashes, no quotes, no date stamp at the start, and never repeat the current name.
         If you can't tell what it is, reply {"name": ""}.
         """
     }
@@ -145,11 +146,22 @@ public enum RenameSuggester {
 
     public static let schemaJSON = #"{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}"#
 
-    public static func parse(_ data: Data) -> String? {
+    public static func parse(_ data: Data, currentName: String = "") -> String? {
         struct Answer: Decodable { let name: String }
         guard let answer = try? JSONDecoder().decode(Answer.self, from: data) else { return nil }
-        let stem = UnclearName.clean(answer.name)
-        return stem.isEmpty || UnclearName.isUnclear(stem) ? nil : stem
+        return tidy(answer.name, currentName: currentName)
+    }
+
+    /// Cleans a suggested name: spaces for underscores, no leading date stamp, not the old name again.
+    public static func tidy(_ suggestion: String, currentName: String = "") -> String? {
+        var text = suggestion.replacingOccurrences(of: "_", with: " ")
+        text = text.replacingOccurrences(of: #"^\d{6,8}[\s\-]*"#, with: "", options: .regularExpression)
+        let stem = UnclearName.clean(text)
+        guard stem.count >= 3, !UnclearName.isUnclear(stem) else { return nil }
+        let old = NameMatcher.fold((currentName as NSString).deletingPathExtension)
+        if !old.isEmpty && NameMatcher.fold(stem).contains(old) { return nil }
+        if NameMatcher.fold(stem).contains("filecue") { return nil }
+        return stem
     }
 }
 

@@ -87,7 +87,7 @@ if tidy {
         if aiReady, let data = try? await client.json(system: RenameSuggester.system(),
                                                       user: RenameSuggester.user(name: entry.name, extract: extract, date: entry.created),
                                                       schemaJSON: RenameSuggester.schemaJSON, model: model),
-           let name = RenameSuggester.parse(data) {
+           let name = RenameSuggester.parse(data, currentName: entry.name) {
             suggestion = name
             source = "private AI"
         }

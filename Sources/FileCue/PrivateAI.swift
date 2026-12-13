@@ -248,7 +248,7 @@ final class PrivateAI {
             system: RenameSuggester.system(),
             user: RenameSuggester.user(name: currentName, extract: extract, date: date),
             schemaJSON: RenameSuggester.schemaJSON, model: model) else { return nil }
-        return RenameSuggester.parse(data)
+        return RenameSuggester.parse(data, currentName: currentName)
     }
 
     func interpret(_ text: String, folders: [String], rules: CueQuery) async throws -> CueQuery {
