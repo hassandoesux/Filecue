@@ -155,7 +155,7 @@ public enum RenameSuggester {
     /// Cleans a suggested name: spaces for underscores, no leading date stamp, not the old name again.
     public static func tidy(_ suggestion: String, currentName: String = "") -> String? {
         var text = suggestion.replacingOccurrences(of: "_", with: " ")
-        text = text.replacingOccurrences(of: #"^\d{6,8}[\s\-]*"#, with: "", options: .regularExpression)
+        text = text.replacingOccurrences(of: #"^\d{4}[-. ]?\d{2}[-. ]?\d{2}[\s\-]*"#, with: "", options: .regularExpression)
         let stem = UnclearName.clean(text)
         guard stem.count >= 3, !UnclearName.isUnclear(stem) else { return nil }
         let old = NameMatcher.fold((currentName as NSString).deletingPathExtension)

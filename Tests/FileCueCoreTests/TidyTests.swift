@@ -96,6 +96,7 @@ final class TidyTests: XCTestCase {
         XCTAssertNil(RenameSuggester.parse(Data(#"{"name":""}"#.utf8)))
         XCTAssertEqual(RenameSuggester.tidy("20261209_Moon_Celestial_Outdoor"), "Moon Celestial Outdoor")
         XCTAssertNil(RenameSuggester.tidy("FileCue Scan 9", currentName: "Scan 9.pdf"))
+        XCTAssertEqual(RenameSuggester.tidy("2026-12-09 Outdoor Moon Shot"), "Outdoor Moon Shot")
     }
 
     func testReadsPlainText() throws {
