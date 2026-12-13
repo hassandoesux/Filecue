@@ -69,6 +69,18 @@ final class RuleReaderTests: XCTestCase {
         XCTAssertEqual(q.kinds, [.document])
     }
 
+    func testCapitalsAreNotNamesAndFolderNamesCountAnywhere() {
+        let q = read("find me FAR LONE SAILS GAME SETUP", folders: ["CERTIFICATES", "FAR - Lone Sails"])
+        XCTAssertEqual(q.folder, "FAR - Lone Sails")
+        XCTAssertEqual(q.mentions, [])
+        XCTAssertEqual(q.keywords, ["game", "setup"])
+        XCTAssertEqual(q.kinds, [])
+        let shouted = read("INVOICES FROM NORTHWIND")
+        XCTAssertEqual(shouted.mentions, [])
+        XCTAssertEqual(shouted.keywords, ["invoice", "northwind"])
+        XCTAssertNil(read("work documents").folder, "a one-word folder needs 'in'")
+    }
+
     func testMayIsOnlyAMonthWithContext() {
         XCTAssertNil(read("the file I may need").after)
         XCTAssertEqual(read("photos in may").after, day(2026, 5, 1))
@@ -102,7 +114,7 @@ final class CuePromptTests: XCTestCase {
         XCTAssertEqual(q.reader, .privateAI)
         XCTAssertEqual(q.keywords, ["roadmap"])
         XCTAssertEqual(q.mentions, ["Maya"])
-        XCTAssertEqual(q.kinds, [.presentation, .pdf])
+        XCTAssertEqual(q.kinds, [.presentation], "kinds come only from words the person used")
         XCTAssertEqual(q.folder, "Work")
         XCTAssertEqual(q.after, calendar.date(from: DateComponents(year: 2026, month: 3, day: 1)))
         XCTAssertEqual(q.before, calendar.date(from: DateComponents(year: 2026, month: 4, day: 1)))
@@ -125,6 +137,17 @@ final class CuePromptTests: XCTestCase {
         XCTAssertEqual(q.mentions, [])
         XCTAssertEqual(q.keywords, ["hiring"])
         XCTAssertEqual(q.folder, "Work")
+    }
+
+    func testModelGuessesDontAddKindsOrRepeatTheFolder() throws {
+        let rules = RuleReader(folderNames: ["FAR - Lone Sails"]).read("find me FAR LONE SAILS GAME SETUP")
+        let json = #"{"keywords":["setup"],"mentions":["FAR","LONE SAILS","GAME","SETUP"],"kinds":["code"],"after":"","before":"","folder":""}"#
+        let q = try XCTUnwrap(CuePrompt.parse(Data(json.utf8), text: "find me FAR LONE SAILS GAME SETUP", rules: rules,
+                                              folders: ["FAR - Lone Sails"], calendar: calendar))
+        XCTAssertEqual(q.kinds, [])
+        XCTAssertEqual(q.mentions, [])
+        XCTAssertEqual(q.folder, "FAR - Lone Sails")
+        XCTAssertEqual(Set(q.keywords), ["setup", "game"])
     }
 
     func testRuleDatesWinAndBadAnswersAreIgnored() throws {
@@ -195,6 +218,13 @@ final class CueMatcherTests: XCTestCase {
         let results = CueMatcher.match(q, in: index, library: library, now: now)
         XCTAssertEqual(results.map(\.entry.name), ["Candidate notes.rtf"])
         XCTAssertEqual(results.first?.reasons, ["In “Hiring”"])
+    }
+
+    func testLooseMatchFindsFilesWithSomeOfTheWords() {
+        let q = CueQuery(text: "", mentions: ["Maya", "Lisbon"], kinds: [.code])
+        XCTAssertTrue(CueMatcher.match(q, in: index, library: library, now: now).isEmpty)
+        let loose = CueMatcher.matchLoosely(q, in: index, library: library, now: now)
+        XCTAssertEqual(loose.map(\.entry.name), ["Maya-Q1-Review.key"])
     }
 
     func testSpreadsheetKindAndRelaxation() {

@@ -113,6 +113,8 @@ struct CueOutcome {
     var results: [CueResult]
     var relaxation: CueRelaxation?
     var sizes: [String: Int64]
+    /// True when nothing matched every filter and these match only some words.
+    var isLoose = false
 }
 
 enum IndexStatus: Equatable {
@@ -560,7 +562,12 @@ final class AppModel {
         let library = self.library
         return await Task.detached(priority: .userInitiated) {
             let content = SpotlightSearch.hits(for: query, roots: library.roots.map(\.path))
-            let results = CueMatcher.match(query, in: index, library: library, content: content)
+            var results = CueMatcher.match(query, in: index, library: library, content: content)
+            var isLoose = false
+            if results.isEmpty {
+                results = CueMatcher.matchLoosely(query, in: index, library: library, content: content)
+                isLoose = !results.isEmpty
+            }
             let relaxation = results.isEmpty
                 ? CueMatcher.relaxation(for: query, in: index, library: library, content: content)
                 : nil
@@ -570,7 +577,7 @@ final class AppModel {
                     sizes[result.entry.path] = Int64(size)
                 }
             }
-            return CueOutcome(results: results, relaxation: relaxation, sizes: sizes)
+            return CueOutcome(results: results, relaxation: relaxation, sizes: sizes, isLoose: isLoose)
         }.value
     }
 

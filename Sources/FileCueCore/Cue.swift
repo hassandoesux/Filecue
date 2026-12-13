@@ -278,11 +278,10 @@ public struct RuleReader: Sendable {
                 in: remaining, range: NSRange(location: 0, length: ns.length), withTemplate: " ")
         }
 
-        let tokens = remaining
-            .components(separatedBy: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-'’.")).inverted)
-            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ".-'’")) }
-            .filter { !$0.isEmpty }
-            .map { Token(original: $0, lower: NameMatcher.fold($0)) }
+        let tokens = Self.words(remaining).map { Token(original: $0, lower: NameMatcher.fold($0)) }
+        // Text typed in capitals: capitals don't mean names then.
+        let letters = remaining.filter(\.isLetter)
+        let shouting = letters.count >= 4 && Double(letters.filter(\.isUppercase).count) / Double(letters.count) > 0.6
         var used = Array(repeating: false, count: tokens.count)
 
         readDates(tokens, &used, into: &query)
@@ -300,7 +299,10 @@ public struct RuleReader: Sendable {
             guard !Self.stopwords.contains(lower), lower.count >= 2,
                   Self.months[lower] == nil, !Self.weekdays.contains(lower) else { continue }
             let first = token.original.first!
-            let looksLikeName = first.isUppercase && i > 0 && token.original != "I"
+            let rest = token.original.dropFirst()
+            // "Maya" is a name; "FAR" or "PDF" is a word typed in capitals.
+            let titleCase = first.isUppercase && rest.contains(where: \.isLowercase)
+            let looksLikeName = !shouting && titleCase && i > 0
             if looksLikeName {
                 if !query.mentions.contains(token.original) { query.mentions.append(token.original) }
             } else {
@@ -312,6 +314,13 @@ public struct RuleReader: Sendable {
         return query
     }
 
+    /// Words of a description or a folder name: "FAR - Lone Sails" → FAR, Lone, Sails.
+    static func words(_ text: String) -> [String] {
+        text.components(separatedBy: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-'’.")).inverted)
+            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ".-'’")) }
+            .filter { !$0.isEmpty }
+    }
+
     /// "invoices" → "invoice". Name matching also takes prefixes, so this only widens.
     static func singular(_ word: String) -> String {
         guard word.count > 4, word.hasSuffix("s"), !word.hasSuffix("ss"), !word.hasSuffix("us") else { return word }
@@ -320,17 +329,24 @@ public struct RuleReader: Sendable {
     }
 
     private func readFolder(_ tokens: [Token], _ used: inout [Bool], into query: inout CueQuery) {
-        let names = folderNames.sorted { $0.count > $1.count }
-        for (i, token) in tokens.enumerated() where !used[i] && ["in", "from", "inside", "under"].contains(token.lower) {
-            for name in names {
-                let parts = name.split(separator: " ").map { NameMatcher.fold(String($0)) }
-                let end = i + 1 + parts.count
-                guard end <= tokens.count, !used[(i + 1)..<end].contains(true) else { continue }
-                if tokens[(i + 1)..<end].map(\.lower) == parts {
-                    query.folder = name
-                    for j in i..<end { used[j] = true }
-                    return
-                }
+        let prepositions: Set<String> = ["in", "from", "inside", "under"]
+        let names = folderNames
+            .map { (name: $0, parts: Self.words($0).map(NameMatcher.fold)) }
+            .filter { !$0.parts.isEmpty }
+            .sorted { $0.parts.count > $1.parts.count }
+        let lower = tokens.map(\.lower)
+        for folder in names {
+            let width = folder.parts.count
+            guard width <= tokens.count else { continue }
+            for start in 0...(tokens.count - width) {
+                let end = start + width
+                guard !used[start..<end].contains(true), Array(lower[start..<end]) == folder.parts else { continue }
+                let afterPreposition = start > 0 && prepositions.contains(lower[start - 1]) && !used[start - 1]
+                // A one-word folder ("Work") needs "in Work"; a longer name ("Lone Sails") counts anywhere.
+                guard width >= 2 || afterPreposition else { continue }
+                query.folder = folder.name
+                for j in (afterPreposition ? start - 1 : start)..<end { used[j] = true }
+                return
             }
         }
     }
@@ -465,11 +481,9 @@ public enum CuePrompt {
         guard let answer = try? JSONDecoder().decode(Answer.self, from: data) else { return nil }
         var query = CueQuery(text: text, reader: .privateAI)
 
-        var kinds = rules.kinds
-        for raw in answer.kinds ?? [] {
-            if let kind = CueKind(rawValue: raw.lowercased()), !kinds.contains(kind) { kinds.append(kind) }
-        }
-        query.kinds = kinds
+        // Kinds only when the person named one ("slides", "photos", "pdf"); the model
+        // tends to guess a kind from the topic, which hides the file.
+        query.kinds = rules.kinds
 
         if rules.hasDate {
             query.after = rules.after
@@ -497,6 +511,7 @@ public enum CuePrompt {
         let modelFolder = folders.first { $0.caseInsensitiveCompare(folderAnswer) == .orderedSame }
         query.folder = rules.folder ?? modelFolder.flatMap { grounded($0) ? $0 : nil }
 
+        let folderWords = Set(query.folder.map { RuleReader.words($0).map(NameMatcher.fold) } ?? [])
         var mentions = rules.mentions
         var lowercaseMentions: [String] = []
         for raw in answer.mentions ?? [] {
@@ -505,7 +520,14 @@ public enum CuePrompt {
                   !mentions.contains(where: { $0.caseInsensitiveCompare(mention) == .orderedSame }),
                   query.folder.map({ $0.caseInsensitiveCompare(mention) != .orderedSame }) ?? true
             else { continue }
-            // A plain lowercase word ("hiring") is a topic, not a name: treat it as a name word.
+            // Part of the folder's name: the folder filter already covers it.
+            let parts = RuleReader.words(mention).map(NameMatcher.fold)
+            if !folderWords.isEmpty && Set(parts).isSubset(of: folderWords) { continue }
+            // A plain lowercase word ("hiring") or one in capitals ("SETUP") is a topic, not a name.
+            if mention == mention.uppercased() && mention.count > 1 && mention.contains(where: \.isLetter) {
+                lowercaseMentions.append(contentsOf: parts)
+                continue
+            }
             if mention == mention.lowercased() && !mention.contains(" ") {
                 lowercaseMentions.append(mention)
                 continue
@@ -521,6 +543,7 @@ public enum CuePrompt {
                 let word = RuleReader.singular(token)
                 guard word.count >= 2, !RuleReader.stopwords.contains(word), RuleReader.kindWords[word] == nil,
                       RuleReader.months[word] == nil, Int(word) == nil, !mentionWords.contains(word),
+                      !folderWords.contains(word),
                       query.folder.map({ NameMatcher.fold($0) != word }) ?? true,
                       !keywords.contains(word) else { continue }
                 keywords.append(word)
@@ -654,6 +677,31 @@ public enum CueMatcher {
             if NameMatcher.score(tokens: tokens, key: NameMatcher.fold(name)) != nil { return name }
         }
         return nil
+    }
+
+    /// When nothing matches every filter: files matching any of the words, in the
+    /// same folder and time, with no kind. Ranked by how many words they share.
+    public static func matchLoosely(_ query: CueQuery, in index: NameIndex, library: Library,
+                                    content: [String: Set<String>] = [:], now: Date = Date(), limit: Int = 300) -> [CueResult] {
+        var loose = query
+        var words: [String] = []
+        for phrase in query.keywords + query.mentions {
+            for word in RuleReader.words(phrase).map(NameMatcher.fold).map(RuleReader.singular)
+            where word.count >= 2 && !RuleReader.stopwords.contains(word) && !words.contains(word) {
+                words.append(word)
+            }
+        }
+        guard !words.isEmpty || query.kinds.isEmpty == false else { return [] }
+        loose.keywords = words
+        loose.mentions = []
+        if !words.isEmpty { loose.kinds = [] }
+        var looseContent = content
+        for phrase in query.keywords + query.mentions {
+            for word in RuleReader.words(phrase).map(NameMatcher.fold) {
+                looseContent[RuleReader.singular(word)] = (looseContent[RuleReader.singular(word)] ?? []).union(content[phrase] ?? [])
+            }
+        }
+        return match(loose, in: index, library: library, content: looseContent, now: now, limit: limit)
     }
 
     /// When nothing matches: the one filter whose removal finds the most files.
