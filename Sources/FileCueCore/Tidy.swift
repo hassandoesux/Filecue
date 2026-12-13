@@ -8,6 +8,13 @@ public struct DuplicateGroup: Identifiable, Hashable, Sendable {
     public let files: [IndexEntry]
     public let size: Int64
     public var keep: IndexEntry
+
+    public init(files: [IndexEntry], size: Int64, keep: IndexEntry) {
+        self.files = files
+        self.size = size
+        self.keep = keep
+    }
+
     public var id: String { files.map(\.path).sorted().joined(separator: "|") }
     public var extras: [IndexEntry] { files.filter { $0.path != keep.path } }
     /// Space freed by moving the extras to the Trash.

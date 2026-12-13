@@ -84,6 +84,7 @@ plan = {
     "Personal/Taxes": [("Tax return 2025.pdf", None, 200), ("Receipts.rtf", None, 33)],
     "Personal/Photos": [("Beach %d.png" % i, (i + 2) % 5, 60 + i) for i in range(1, 5)],
     "Personal": [("Résumé.docx", None, 70)],
+    "Personal/Scans": [("Scan 9.pdf", None, 5), ("IMG_3310.png", 1, 4)],
     "Downloads/FAR - Lone Sails": [("FAR Lone Sails Setup.dmg", None, 3), ("Game manual.pdf", None, 3), ("Soundtrack.zip", None, 3)],
     "Downloads": [("Northwind statement.pdf", None, 0.1), ("Wallpaper.png", 2, 6), ("Lease agreement.pdf", None, 25)],
 }
@@ -101,6 +102,15 @@ for folder, files in plan.items():
         else:
             path = text_doc(path, "%s\n\nDemo file for FileCue screenshots.\n" % name)
         age(path, days)
+
+# Plain copies for Tidy: an invoice saved twice, and once more in Downloads.
+import shutil, glob
+invoices = sorted(glob.glob(os.path.join(root, "Work/Invoices/Invoice 1041*")))
+if invoices:
+    src = invoices[0]
+    ext = os.path.splitext(src)[1]
+    shutil.copy2(src, os.path.join(root, "Work/Invoices", "Invoice 1041 - Northwind (1)" + ext))
+    shutil.copy2(src, os.path.join(root, "Downloads", os.path.basename(src)))
 
 support = os.path.expanduser("~/Library/Application Support/FileCue")
 os.makedirs(support, exist_ok=True)

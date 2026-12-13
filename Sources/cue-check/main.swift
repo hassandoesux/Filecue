@@ -8,6 +8,7 @@ import Foundation
 
 var arguments = Array(CommandLine.arguments.dropFirst())
 var requireAI = false
+var tidy = false
 var model = OllamaClient.defaultModel
 var host = "http://127.0.0.1:11434"
 var queries: [String] = []
@@ -15,6 +16,7 @@ while !arguments.isEmpty {
     let argument = arguments.removeFirst()
     switch argument {
     case "--require-ai": requireAI = true
+    case "--tidy": tidy = true
     case "--model": model = arguments.isEmpty ? model : arguments.removeFirst()
     case "--host": host = arguments.isEmpty ? host : arguments.removeFirst()
     default: queries.append(argument)
@@ -62,6 +64,34 @@ for text in queries {
     }
     if results.isEmpty, let relax = CueMatcher.relaxation(for: query, in: index, library: library, content: content) {
         print("  without \(relax.filter.label): \(relax.count) results")
+    }
+}
+if tidy {
+    print("\nTidy")
+    let groups = DuplicateFinder.find(in: index)
+    print("  \(groups.count) sets of copies")
+    for group in groups.prefix(5) {
+        let safe = group.extras.filter { DuplicateFinder.isSafeToRemoveAutomatically($0, keeping: group.keep) }
+        print("   - keep \(group.keep.name); extras: \(group.extras.map(\.name).joined(separator: ", ")); safe on its own: \(safe.count)")
+    }
+    let tree = SizeTree(index: index)
+    for root in library.roots {
+        print("  \(root.name): \(ByteCountFormatter.string(fromByteCount: tree.bytes(in: root.path), countStyle: .file))")
+    }
+    let unclear = index.entries.filter { !$0.isDirectory && UnclearName.isUnclear($0.name) }
+    print("  \(unclear.count) unclear names")
+    for entry in unclear.prefix(5) {
+        let extract = TextExtractor.extract(entry.url)
+        var suggestion = RenameSuggester.heuristic(for: entry.name, extract: extract, date: entry.created)
+        var source = "rules"
+        if aiReady, let data = try? await client.json(system: RenameSuggester.system(),
+                                                      user: RenameSuggester.user(name: entry.name, extract: extract, date: entry.created),
+                                                      schemaJSON: RenameSuggester.schemaJSON, model: model),
+           let name = RenameSuggester.parse(data) {
+            suggestion = name
+            source = "private AI"
+        }
+        print("   - \(entry.name) → \(suggestion ?? "(no suggestion)") [\(source); read \(extract.text.count) characters, labels: \(extract.labels.joined(separator: ", "))]")
     }
 }
 exit(failures == 0 ? 0 : 3)

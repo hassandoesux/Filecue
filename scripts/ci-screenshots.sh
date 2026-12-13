@@ -35,6 +35,9 @@ WAIT=30 shot 15-cue-results -cueIntroSeen YES -FileCueStartCue "invoices from No
 WAIT=30 shot 16-cue-photos -cueIntroSeen YES -FileCueStartCue "photos from the Lisbon offsite"
 WAIT=30 shot 17-cue-no-matches -cueIntroSeen YES -FileCueStartCue "spreadsheets mentioning Lisbon in Work"
 WAIT=12 shot 18-cue-ai-not-ready -cueIntroSeen YES -aiModel missing-model:1b -aiAutoDownload NO -FileCueStartCue "invoices from last month"
+shot 21-tidy-duplicates -FileCueStartTidy YES -tidyTab duplicates -autoTrashCopies NO
+shot 22-tidy-sizes -FileCueStartTidy YES -tidyTab sizes
+shot 23-tidy-activity -FileCueStartTidy YES -tidyTab activity
 shot 19-settings-ai -FileCueOpenSettings YES -settingsTab ai
 shot 20-settings-ai-not-ready -FileCueOpenSettings YES -settingsTab ai -aiModel missing-model:1b -aiAutoDownload NO
 

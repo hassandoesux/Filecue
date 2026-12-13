@@ -88,6 +88,7 @@ struct DetailView: View {
                 case .recent: RecentView()
                 case .folder(let url): FolderView(url: url).id(url)
                 case .cue(let text): CueView(text: text).id(text)
+                case .tidy: TidyView()
                 }
             }
         }
@@ -194,7 +195,12 @@ struct NoticeBanner: View {
                 Text(notice)
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.ink)
-                Button("Dismiss") { model.notice = nil }
+                if let undo = model.noticeUndo {
+                    Button("Undo") { model.undo(undo) }
+                        .buttonStyle(.link)
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                Button("Dismiss") { model.notice = nil; model.noticeUndo = nil }
                     .buttonStyle(.link)
                     .font(.system(size: 12))
             }
@@ -206,8 +212,8 @@ struct NoticeBanner: View {
             .padding(.bottom, 16)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: notice) {
-                try? await Task.sleep(for: .seconds(6))
-                if model.notice == notice { model.notice = nil }
+                try? await Task.sleep(for: .seconds(model.noticeUndo == nil ? 6 : 12))
+                if model.notice == notice { model.notice = nil; model.noticeUndo = nil }
             }
         }
     }

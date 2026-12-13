@@ -51,7 +51,7 @@ jobs:
         continue-on-error: true
         run: |
           python3 scripts/make-demo-folders.py "$HOME/FileCueDemo"
-          swift run cue-check --require-ai --host http://127.0.0.1:11435 \
+          swift run cue-check --require-ai --tidy --host http://127.0.0.1:11435 \
             "invoices from Northwind" \
             "photos from the Lisbon offsite" \
             "the lease agreement I downloaded" \

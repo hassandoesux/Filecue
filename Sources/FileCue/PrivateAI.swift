@@ -243,6 +243,14 @@ final class PrivateAI {
         await refresh()
     }
 
+    func suggestName(currentName: String, extract: FileExtract, date: Date?) async -> String? {
+        guard let data = try? await client.json(
+            system: RenameSuggester.system(),
+            user: RenameSuggester.user(name: currentName, extract: extract, date: date),
+            schemaJSON: RenameSuggester.schemaJSON, model: model) else { return nil }
+        return RenameSuggester.parse(data)
+    }
+
     func interpret(_ text: String, folders: [String], rules: CueQuery) async throws -> CueQuery {
         try await client.interpret(text, model: model, folders: folders, rules: rules)
     }

@@ -18,6 +18,9 @@ struct SettingsView: View {
             AISettings()
                 .tabItem { Label("AI", systemImage: "sparkles") }
                 .tag("ai")
+            TidySettings()
+                .tabItem { Label("Tidy", systemImage: "wand.and.stars") }
+                .tag("tidy")
             SearchSettings()
                 .tabItem { Label("Search", systemImage: "magnifyingglass") }
                 .tag("search")
@@ -385,6 +388,47 @@ struct AISettings: View {
         case .ready: return "Ready"
         case .failed(let reason): return reason
         }
+    }
+}
+
+// MARK: - Tidy
+
+struct TidySettings: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section {
+                Toggle(isOn: $model.autoTrashCopies) {
+                    Text("Move plain copies to the Trash")
+                    Text("Exact, byte-for-byte copies named like “Invoice (1).pdf” or “Report copy.pdf”, or a second copy in Downloads. One copy always stays.")
+                }
+                Toggle(isOn: $model.autoRename) {
+                    Text("Rename unclear files")
+                    Text("Files named like IMG_3310.jpg or Scan 9.pdf get a clear name from what's inside them. Needs private AI.")
+                }
+                .disabled(model.aiMode != .privateAI)
+            } header: {
+                Text("What Cue does on its own")
+            } footer: {
+                Text("Cue checks when FileCue opens. Everything it changes is listed in Tidy › Activity, where you can undo it. Files changed in the last 10 minutes are left alone.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Palette.inkMuted)
+            }
+            Section {
+                HStack {
+                    Text("\(model.activity.count) change\(model.activity.count == 1 ? "" : "s") in Activity")
+                    Spacer()
+                    Button("Open Activity") {
+                        UserDefaults.standard.set(TidyTab.activity.rawValue, forKey: "tidyTab")
+                        model.go(.tidy)
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(height: 360)
     }
 }
 

@@ -15,6 +15,9 @@ struct SidebarView: View {
                 SidebarRow(title: "Recent", isSelected: selected == .recent) {
                     Image(systemName: "clock")
                 } action: { model.go(.recent) }
+                SidebarRow(title: "Tidy", isSelected: selected == .tidy) {
+                    Image(systemName: "wand.and.stars")
+                } action: { model.go(.tidy) }
 
                 if !model.library.saved.isEmpty {
                     SidebarHeader(title: "Saved")

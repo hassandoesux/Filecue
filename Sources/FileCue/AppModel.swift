@@ -9,10 +9,14 @@ enum Destination: Hashable {
     case folder(URL)
     /// Ask Cue results for a description.
     case cue(String)
+    /// Duplicates, sizes, compare, renames and the Activity list.
+    case tidy
 
     var showsPreview: Bool {
-        if case .home = self { return false }
-        return true
+        switch self {
+        case .home, .tidy: return false
+        default: return true
+        }
     }
 }
 
@@ -96,7 +100,7 @@ private enum Pref {
 }
 
 enum SidebarItem: Hashable {
-    case home, recent
+    case home, recent, tidy
     case saved(UUID)
     case root(UUID)
     case folder(URL)
@@ -202,6 +206,24 @@ final class AppModel {
     var pendingCue: PendingCue?
     private var cueCache: [String: CueQuery] = [:]
 
+    // MARK: Tidy (the agent's file changes)
+
+    /// Cue moves plain copies ("Invoice (1).pdf") to the Trash on its own.
+    var autoTrashCopies: Bool {
+        didSet { Pref.set(autoTrashCopies, "autoTrashCopies") }
+    }
+    /// Cue renames unclear files (IMG_3310.jpg) on its own, with private AI.
+    var autoRename: Bool {
+        didSet { Pref.set(autoRename, "autoRename") }
+    }
+    private(set) var activity: [ActivityEntry] = []
+    /// The activity entry the notice offers to undo.
+    var noticeUndo: UUID?
+    private(set) var duplicates: [DuplicateGroup]?
+    private(set) var isScanningDuplicates = false
+    private let activityStore = ActivityStore.standard
+    private var didAutoTidy = false
+
     var selection: Set<URL> = []
     /// The toolbar search field. When it has text, the window shows results.
     var searchText = ""
@@ -236,6 +258,10 @@ final class AppModel {
         self.searchIncludesFolders = Pref.bool(Pref.searchIncludesFolders, true)
         self.aiMode = Pref.value("aiMode", AIMode.privateAI)
         self.cueIntroSeen = Pref.bool("cueIntroSeen", false)
+        self.autoTrashCopies = Pref.bool("autoTrashCopies", true)
+        self.autoRename = Pref.bool("autoRename", false)
+        self.activity = activityStore.load()
+        if defaults.bool(forKey: "FileCueStartTidy") { destination = .tidy }
         if let cue = defaults.string(forKey: "FileCueStartCue") {
             destination = .cue(cue)
         }
@@ -355,6 +381,7 @@ final class AppModel {
         case .home: return .home
         case .recent: return .recent
         case .cue: return nil
+        case .tidy: return .tidy
         case .folder(let url):
             let path = url.plainPath
             if let pin = library.saved.first(where: { $0.path == path }) { return .saved(pin.id) }
@@ -367,6 +394,7 @@ final class AppModel {
         switch item {
         case .home: go(.home)
         case .recent: go(.recent)
+        case .tidy: go(.tidy)
         case .saved(let id):
             if let pin = library.saved.first(where: { $0.id == id }) { go(.folder(pin.url)) }
         case .root(let id):
@@ -380,6 +408,7 @@ final class AppModel {
         case .home: return [Crumb(name: "Home", url: nil)]
         case .recent: return [Crumb(name: "Recent", url: nil)]
         case .cue: return [Crumb(name: "Ask Cue", url: nil)]
+        case .tidy: return [Crumb(name: "Tidy", url: nil)]
         case .folder(let url):
             guard let root = library.root(containing: url) else {
                 return [Crumb(name: url.lastPathComponent, url: url)]
@@ -597,6 +626,149 @@ final class AppModel {
         }.value
     }
 
+    // MARK: Tidy
+
+    private func record(_ entry: ActivityEntry, notice text: String) {
+        activity.insert(entry, at: 0)
+        activityStore.save(activity)
+        notice = text
+        noticeUndo = entry.id
+        reloadListings()
+        rebuildIndex()
+    }
+
+    func moveToTrash(_ urls: [URL], title: String? = nil, automatic: Bool = false) {
+        guard !urls.isEmpty else { return }
+        let result = FileChanges.trash(urls)
+        guard !result.changes.isEmpty else {
+            notice = "FileCue couldn't move \(urls.count == 1 ? urls[0].lastPathComponent : "those files") to the Trash."
+            return
+        }
+        let count = result.changes.count
+        let name = count == 1 ? "“\(URL(fileURLWithPath: result.changes[0].from).lastPathComponent)”" : "\(count) files"
+        let entry = ActivityEntry(title: title ?? "Moved \(name) to the Trash", detail: nil,
+                                  automatic: automatic, changes: result.changes)
+        record(entry, notice: entry.title + ".")
+        if let groups = duplicates {
+            let gone = Set(result.changes.map(\.from))
+            duplicates = groups.compactMap { group in
+                let left = group.files.filter { !gone.contains($0.path) }
+                guard left.count > 1 else { return nil }
+                var copy = DuplicateGroup(files: left, size: group.size, keep: group.keep)
+                if gone.contains(group.keep.path) { copy.keep = DuplicateFinder.chooseKeeper(left) }
+                return copy
+            }
+        }
+    }
+
+    func rename(_ pairs: [(URL, URL)], automatic: Bool = false) {
+        guard !pairs.isEmpty else { return }
+        let result = FileChanges.rename(pairs)
+        guard !result.changes.isEmpty else {
+            notice = "FileCue couldn't rename those files. A file with the new name may already exist."
+            return
+        }
+        let count = result.changes.count
+        let title = count == 1
+            ? "Renamed “\(URL(fileURLWithPath: result.changes[0].from).lastPathComponent)” to “\(URL(fileURLWithPath: result.changes[0].to).lastPathComponent)”"
+            : "Renamed \(count) files"
+        record(ActivityEntry(title: title, automatic: automatic, changes: result.changes), notice: title + ".")
+    }
+
+    func copy(_ pairs: [(URL, URL)], title: String) {
+        guard !pairs.isEmpty else { return }
+        let result = FileChanges.copy(pairs)
+        guard !result.changes.isEmpty else {
+            notice = "FileCue couldn't copy those files."
+            return
+        }
+        record(ActivityEntry(title: title, automatic: false, changes: result.changes), notice: title + ".")
+    }
+
+    func undo(_ id: UUID) {
+        guard let index = activity.firstIndex(where: { $0.id == id }), !activity[index].undone else { return }
+        let problems = FileChanges.undo(activity[index].changes)
+        activity[index].undone = true
+        activityStore.save(activity)
+        noticeUndo = nil
+        notice = problems == 0
+            ? "Undone: \(activity[index].title.prefix(1).lowercased() + activity[index].title.dropFirst())."
+            : "Undone, except \(problems) file\(problems == 1 ? "" : "s") that had moved or been replaced since."
+        duplicates = nil
+        reloadListings()
+        rebuildIndex()
+    }
+
+    func scanDuplicates() async {
+        guard !isScanningDuplicates else { return }
+        isScanningDuplicates = true
+        let snapshot = index
+        let groups = await Task.detached(priority: .utility) {
+            DuplicateFinder.find(in: snapshot, minimumSize: 1)
+        }.value
+        duplicates = groups
+        isScanningDuplicates = false
+    }
+
+    func setKeeper(_ entry: IndexEntry, in group: DuplicateGroup) {
+        guard var groups = duplicates, let i = groups.firstIndex(where: { $0.id == group.id }) else { return }
+        groups[i].keep = entry
+        duplicates = groups
+    }
+
+    func trashExtras(of groups: [DuplicateGroup]) {
+        let extras = groups.flatMap(\.extras).map(\.url)
+        let bytes = groups.reduce(Int64(0)) { $0 + $1.wasted }
+        moveToTrash(extras, title: "Moved \(extras.count) extra cop\(extras.count == 1 ? "y" : "ies") to the Trash, freeing \(Formatters.bytes(bytes))")
+    }
+
+    /// What Cue does on its own after reading the folders: plain copies to the Trash, and,
+    /// if turned on, clear names for unclear files. Everything lands in Activity with Undo.
+    func autoTidy() async {
+        if autoTrashCopies {
+            await scanDuplicates()
+            let recent = Date().addingTimeInterval(-10 * 60)
+            var extras: [URL] = []
+            var bytes: Int64 = 0
+            for group in duplicates ?? [] where FileManager.default.fileExists(atPath: group.keep.path) {
+                for extra in group.extras where DuplicateFinder.isSafeToRemoveAutomatically(extra, keeping: group.keep)
+                    && (extra.modified ?? .distantPast) < recent {
+                    extras.append(extra.url)
+                    bytes += group.size
+                }
+            }
+            if !extras.isEmpty {
+                moveToTrash(extras, title: "Cue moved \(extras.count) cop\(extras.count == 1 ? "y" : "ies") to the Trash, freeing \(Formatters.bytes(bytes))",
+                            automatic: true)
+            }
+        }
+        if autoRename && ai.status.isReady {
+            let candidates = index.entries
+                .filter { !$0.isDirectory && UnclearName.isUnclear($0.name) && ($0.modified ?? .distantPast) < Date().addingTimeInterval(-10 * 60) }
+                .sorted { $0.sortModified > $1.sortModified }
+                .prefix(20)
+            var pairs: [(URL, URL)] = []
+            for entry in candidates {
+                guard let stem = await suggestName(for: entry.url, useAI: true, allowRules: false) else { continue }
+                let target = UnclearName.destination(for: entry.url, newStem: stem) { FileManager.default.fileExists(atPath: $0) }
+                pairs.append((entry.url, target))
+            }
+            if !pairs.isEmpty { rename(pairs, automatic: true) }
+        }
+    }
+
+    /// A clear name for a file, read from what's inside it. Private AI when ready, else simple rules.
+    func suggestName(for url: URL, useAI: Bool = true, allowRules: Bool = true) async -> String? {
+        let extract = await Task.detached(priority: .utility) { TextExtractor.extract(url) }.value
+        let date = (try? url.resourceValues(forKeys: [.creationDateKey]))?.creationDate
+        if useAI, aiMode == .privateAI, ai.status.isReady,
+           let name = await ai.suggestName(currentName: url.lastPathComponent, extract: extract, date: date) {
+            return name
+        }
+        guard allowRules else { return nil }
+        return RenameSuggester.heuristic(for: url.lastPathComponent, extract: extract, date: date)
+    }
+
     // MARK: Index
 
     func refresh() {
@@ -640,6 +812,11 @@ final class AppModel {
             busyFolders = result.1
             recentFiles = result.2
             indexStatus = .ready
+            duplicates = nil
+            if !didAutoTidy {
+                didAutoTidy = true
+                Task { await autoTidy() }
+            }
         }
     }
 
