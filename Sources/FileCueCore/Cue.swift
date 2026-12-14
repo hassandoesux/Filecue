@@ -298,7 +298,7 @@ public struct RuleReader: Sendable {
 
         for (i, token) in tokens.enumerated() where !used[i] {
             let lower = token.lower
-            guard !Self.stopwords.contains(lower), lower.count >= 2,
+            guard !Self.stopwords.contains(lower), !Self.stopwords.contains(Self.singular(lower)), lower.count >= 2,
                   Self.months[lower] == nil, !Self.weekdays.contains(lower) else { continue }
             let first = token.original.first!
             let rest = token.original.dropFirst()
@@ -325,8 +325,16 @@ public struct RuleReader: Sendable {
 
     /// "invoices" → "invoice". Name matching also takes prefixes, so this only widens.
     static func singular(_ word: String) -> String {
+        var word = word
+        // Possessives: "car's" → "car", "what's" → "what".
+        if word.hasSuffix("'s") || word.hasSuffix("’s") { word = String(word.dropLast(2)) }
+        word = word.trimmingCharacters(in: CharacterSet(charactersIn: "'’"))
         guard word.count > 4, word.hasSuffix("s"), !word.hasSuffix("ss"), !word.hasSuffix("us") else { return word }
         if word.hasSuffix("ies") { return String(word.dropLast(3)) + "y" }
+        // "taxes" → "tax", "boxes", "matches", "wishes", "classes"
+        if word.hasSuffix("xes") || word.hasSuffix("ches") || word.hasSuffix("shes") || word.hasSuffix("sses") {
+            return String(word.dropLast(2))
+        }
         return String(word.dropLast())
     }
 

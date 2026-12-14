@@ -106,6 +106,9 @@ final class AnsweringTests: XCTestCase {
         XCTAssertTrue(terms.contains("estimated"))
         XCTAssertTrue(terms.contains("tax"))
         XCTAssertFalse(terms.contains("how"))
+        XCTAssertFalse(terms.contains("much"))
+        XCTAssertFalse(terms.contains("pay"))
+        XCTAssertEqual(CueAnswering.searchTerms(for: "How much was invoice 1041?", reading: CueQuery(text: "")), ["invoice", "1041"])
     }
 
     func testJSONInsideWords() {

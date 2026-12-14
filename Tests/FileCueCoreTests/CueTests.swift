@@ -63,6 +63,14 @@ final class RuleReaderTests: XCTestCase {
         XCTAssertTrue(q.keywords.isEmpty, "\(q.keywords)")
     }
 
+    func testPossessivesAndPlurals() {
+        XCTAssertEqual(RuleReader.singular("taxes"), "tax")
+        XCTAssertEqual(RuleReader.singular("car's"), "car")
+        XCTAssertEqual(RuleReader.singular("invoices"), "invoice")
+        XCTAssertEqual(RuleReader.singular("receipts"), "receipt")
+        XCTAssertEqual(read("What's my car's VIN?").keywords, ["car", "vin"])
+    }
+
     func testQuotedPhrasesAreMentions() {
         let q = read("the doc that says \"phase 2\"")
         XCTAssertEqual(q.mentions, ["phase 2"])

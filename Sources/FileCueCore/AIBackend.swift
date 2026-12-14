@@ -242,14 +242,27 @@ public enum CueAnswering {
     }
 
     /// Words to look up in the content index: the reading's words plus the question's own.
+    /// Words that every money or count question has; they find the wrong files.
+    static let generic: Set<String> = ["much", "many", "pay", "paid", "total", "amount", "number", "price", "cost",
+                                       "buy", "bought", "get", "got", "give", "gave", "last", "year", "time"]
+
     public static func searchTerms(for question: String, reading: CueQuery) -> [String] {
-        var terms: [String] = reading.mentions + reading.keywords
-        for word in RuleReader.words(question).map(NameMatcher.fold) {
-            guard word.count >= 3, !RuleReader.stopwords.contains(word), !questionStarts.contains(word),
-                  !["much", "many", "pay", "paid", "total", "amount", "number"].contains(word) || terms.isEmpty
-            else { continue }
-            let singular = RuleReader.singular(word)
-            if !terms.map(NameMatcher.fold).contains(singular) { terms.append(singular) }
+        var terms: [String] = []
+        func add(_ raw: String) {
+            let word = RuleReader.singular(NameMatcher.fold(raw))
+            guard word.count >= 2, !RuleReader.stopwords.contains(word), !questionStarts.contains(word),
+                  !generic.contains(word), !terms.contains(word) else { return }
+            terms.append(word)
+        }
+        for phrase in reading.mentions { add(phrase) }
+        for word in reading.keywords { add(word) }
+        for word in RuleReader.words(question) where word.count >= 3 || word.contains(where: \.isNumber) { add(word) }
+        if terms.isEmpty {
+            // Nothing specific: fall back to the general words after all.
+            for word in RuleReader.words(question) {
+                let folded = NameMatcher.fold(word)
+                if word.count >= 3 && !RuleReader.stopwords.contains(folded) && !terms.contains(folded) { terms.append(folded) }
+            }
         }
         return Array(terms.prefix(8))
     }
@@ -258,7 +271,7 @@ public enum CueAnswering {
         """
         You answer questions about a person's own files, using only the numbered excerpts given.
         Reply with JSON only: {"answer": "...", "source": N, "quote": "..."}.
-        - answer: one short sentence that answers the question directly, with the exact figure, date or name.
+        - answer: one short sentence that answers every part of the question directly, with the exact figures, dates or names.
         - source: the number of the excerpt the answer comes from.
         - quote: the few words from that excerpt that show it (at most 20 words, copied exactly).
         If the excerpts don't answer the question, reply {"answer": "", "source": 0, "quote": ""}. Never guess.
