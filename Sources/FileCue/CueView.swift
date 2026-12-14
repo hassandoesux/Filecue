@@ -87,11 +87,11 @@ struct CueView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("“\(text)”")
-                .font(.system(size: 20, weight: .semibold))
+                .font(.title.weight(.semibold))
                 .foregroundStyle(Palette.ink)
                 .lineLimit(2)
             Text(reading == nil ? "Reading your request…" : "How FileCue read your request. Remove a filter to widen the results.")
-                .font(.system(size: 12))
+                .font(.callout)
                 .foregroundStyle(Palette.inkMuted)
         }
         .padding(.horizontal, 24)
@@ -124,7 +124,7 @@ struct CueView: View {
                         Text("No file matched every filter, so these match some of your words.")
                             .foregroundStyle(Palette.ink)
                     }
-                    .font(.system(size: 12))
+                    .font(.callout)
                     .padding(.horizontal, 24)
                     .padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -142,15 +142,15 @@ struct CueView: View {
     private var footer: some View {
         HStack(spacing: 8) {
             Image(systemName: "lock.fill")
-                .font(.system(size: 10, weight: .semibold))
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(Palette.privateInk)
             Text(privacyLine)
-                .font(.system(size: 12))
+                .font(.callout)
                 .foregroundStyle(Palette.privateInk)
             Spacer()
             if let outcome, query != nil {
                 Text(outcome.results.count == 1 ? "1 result" : "\(outcome.results.count.formatted()) results")
-                    .font(.system(size: 12))
+                    .font(.callout)
                     .foregroundStyle(Palette.inkMuted)
             }
         }
@@ -197,7 +197,7 @@ struct ReadingView: View {
             ProgressView()
                 .controlSize(.regular)
             Text("Reading your request…")
-                .font(.system(size: 14, weight: .medium))
+                .font(.title3.weight(.medium))
                 .foregroundStyle(Palette.ink)
             Button("Stop") { model.goBack() }
                 .keyboardShortcut(.cancelAction)
@@ -215,14 +215,14 @@ struct FilterChips: View {
             ForEach(filters) { filter in
                 HStack(spacing: 6) {
                     Text(filter.label)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.callout.weight(.medium))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
                     Button {
                         withAnimation(.snappy) { remove(filter.part) }
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.caption2.weight(.bold))
                             .foregroundStyle(Palette.inkMuted)
                             .frame(width: 16, height: 16)
                             .contentShape(Rectangle())
@@ -340,7 +340,7 @@ struct CueResultsTable: View {
                             .truncationMode(.middle)
                         if let reason = result.reasons.first {
                             Text(reason)
-                                .font(.system(size: 11))
+                                .font(.subheadline)
                                 .foregroundStyle(Palette.inkMuted)
                                 .lineLimit(1)
                         }
@@ -385,15 +385,15 @@ struct AISetupCard: View {
         let ai = model.ai
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "sparkles")
-                .font(.system(size: 16, weight: .medium))
+                .font(.title3.weight(.medium))
                 .foregroundStyle(Palette.cue)
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 6) {
                 Text(title(ai.status))
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                 Text(message(ai.status, model: ai.model))
-                    .font(.system(size: 12))
+                    .font(.callout)
                     .foregroundStyle(Palette.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
                 if case .downloading(let done, let total) = ai.status {
@@ -477,13 +477,13 @@ struct CueIntroSheet: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 10) {
                 Image(systemName: "sparkles")
-                    .font(.system(size: 20, weight: .medium))
+                    .font(.title.weight(.medium))
                     .foregroundStyle(Palette.cue)
                 Text("Ask Cue with private AI")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.title2.weight(.semibold))
             }
             Text("You can ask for files the way you remember them. Here is what happens when you press Ask Cue.")
-                .font(.system(size: 13))
+                .font(.body)
                 .foregroundStyle(Palette.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 14) {
@@ -500,7 +500,7 @@ struct CueIntroSheet: View {
             HStack {
                 Toggle("Don't show this again", isOn: $dontShowAgain)
                     .toggleStyle(.checkbox)
-                    .font(.system(size: 12))
+                    .font(.callout)
                 Spacer()
                 Button("Cancel") { model.pendingCue = nil }
                     .keyboardShortcut(.cancelAction)
@@ -532,14 +532,14 @@ struct IntroPoint: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: systemImage)
-                .font(.system(size: 14, weight: .medium))
+                .font(.title3.weight(.medium))
                 .foregroundStyle(tint)
                 .frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.body.weight(.semibold))
                 Text(text)
-                    .font(.system(size: 12))
+                    .font(.callout)
                     .foregroundStyle(Palette.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -560,16 +560,16 @@ struct AIStatusCard: View {
             } label: {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "key")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.callout.weight(.semibold))
                         .foregroundStyle(Palette.link)
                         .frame(width: 14)
                         .padding(.top, 2)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(model.hasCloudKey ? "Using your \(model.cloudProvider.displayName) key" : "Add your API key")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.body.weight(.semibold))
                             .foregroundStyle(Palette.ink)
                         Text(model.hasCloudKey ? (model.askBeforeSending ? "Asks before sending" : "Sends without asking") : "In Settings › AI")
-                            .font(.system(size: 12))
+                            .font(.callout)
                             .foregroundStyle(Palette.inkMuted)
                     }
                     Spacer(minLength: 0)
@@ -590,13 +590,13 @@ struct AIStatusCard: View {
             } label: {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: ready ? "lock" : "sparkles")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.callout.weight(.semibold))
                         .foregroundStyle(ready ? AnyShapeStyle(Palette.privateInk) : AnyShapeStyle(Palette.cue))
                         .frame(width: 14)
                         .padding(.top, 2)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(title(status))
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.body.weight(.semibold))
                             .foregroundStyle(ready ? Palette.privateInk : Palette.ink)
                         if case .downloading(let done, let total) = status {
                             ProgressView(value: Double(done), total: Double(max(total, 1)))
@@ -604,11 +604,11 @@ struct AIStatusCard: View {
                                 .controlSize(.mini)
                                 .tint(Palette.link)
                             Text("\(Formatters.bytes(done)) of \(Formatters.bytes(total))")
-                                .font(.system(size: 12))
+                                .font(.callout)
                                 .foregroundStyle(Palette.inkMuted)
                         } else {
                             Text(subtitle(status))
-                                .font(.system(size: 12))
+                                .font(.callout)
                                 .foregroundStyle(ready ? Palette.privateInk.opacity(0.85) : Palette.inkMuted)
                         }
                     }
@@ -654,7 +654,7 @@ struct AnswerCard: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "sparkles")
-                .font(.system(size: 16, weight: .medium))
+                .font(.title3.weight(.medium))
                 .foregroundStyle(Palette.cue)
                 .frame(width: 22)
                 .padding(.top, 1)
@@ -663,18 +663,18 @@ struct AnswerCard: View {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
                         Text("Finding the answer in your files…")
-                            .font(.system(size: 13))
+                            .font(.body)
                             .foregroundStyle(Palette.inkMuted)
                     }
                 } else if let answer {
                     Text(answer.text)
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.title3.weight(.medium))
                         .foregroundStyle(Palette.ink)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                     if let quote = answer.quote {
                         Text("“\(quote)”")
-                            .font(.system(size: 12))
+                            .font(.callout)
                             .italic()
                             .foregroundStyle(Palette.inkMuted)
                             .fixedSize(horizontal: false, vertical: true)
@@ -689,7 +689,7 @@ struct AnswerCard: View {
                                 Text(source.name).lineLimit(1)
                                 if let page = source.page { Text("page \(page)").foregroundStyle(Palette.inkMuted) }
                             }
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.callout.weight(.medium))
                             .padding(.horizontal, 10)
                             .frame(height: 26)
                             .background(Capsule().fill(Palette.mist))
@@ -703,7 +703,7 @@ struct AnswerCard: View {
                     }
                 } else {
                     Text(message)
-                        .font(.system(size: 13))
+                        .font(.body)
                         .foregroundStyle(Palette.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -736,20 +736,20 @@ struct ConsentSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 10) {
                 Image(systemName: "arrow.up.forward.circle")
-                    .font(.system(size: 20))
+                    .font(.title)
                     .foregroundStyle(Palette.link)
                 Text("Send to \(request.provider)?")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.title2.weight(.semibold))
             }
             Text("To \(request.purpose), FileCue would send this to \(request.provider) with your key. Nothing else leaves your Mac.")
-                .font(.system(size: 13))
+                .font(.body)
                 .foregroundStyle(Palette.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(Array(request.items.enumerated()), id: \.offset) { _, item in
                         Text(item)
-                            .font(.system(size: 12))
+                            .font(.callout)
                             .foregroundStyle(Palette.ink)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -762,7 +762,7 @@ struct ConsentSheet: View {
             HStack {
                 Toggle("Don't ask again", isOn: $dontAsk)
                     .toggleStyle(.checkbox)
-                    .font(.system(size: 12))
+                    .font(.callout)
                 Spacer()
                 Button("Don't Send") {
                     request.resolve(false)

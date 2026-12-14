@@ -40,7 +40,7 @@ The preview card also shows a short summary of the selected file.
 
 ### Your own API key (optional)
 
-In Settings › AI you can use an Anthropic or OpenAI key instead of private AI, for harder questions. The key is kept in your Keychain. Before anything is sent, FileCue shows exactly what will go: your words, folder names, and a few short excerpts, never whole files. The footer says what was sent.
+In Settings › AI you can use an Anthropic, OpenAI or Google Gemini key instead of private AI, for harder questions. For Gemini, FileCue picks the newest Flash model your key can use. The key is kept in your Keychain. Before anything is sent, FileCue shows exactly what will go: your words, folder names, and a few short excerpts, never whole files. The footer says what was sent.
 
 Try it from the command line against your own folders:
 

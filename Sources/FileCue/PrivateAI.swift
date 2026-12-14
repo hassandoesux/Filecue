@@ -20,7 +20,7 @@ enum AIMode: String, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .privateAI: return "Built into FileCue. Nothing leaves your Mac. Downloads a model of about 1.9 GB once."
-        case .ownKey: return "Anthropic or OpenAI, for harder questions. FileCue shows what will be sent and asks first."
+        case .ownKey: return "Anthropic, OpenAI or Google Gemini, for harder questions. FileCue shows what will be sent and asks first."
         case .off: return "Ask Cue reads your words with simple rules for dates, kinds and folders."
         }
     }

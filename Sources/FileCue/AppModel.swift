@@ -454,6 +454,32 @@ final class AppModel {
         }
     }
 
+    /// The window title in the toolbar, as macOS apps show it.
+    var windowTitle: String {
+        if !searchText.trimmingCharacters(in: .whitespaces).isEmpty { return "Search" }
+        switch destination {
+        case .home: return "Home"
+        case .recent: return "Recent"
+        case .tidy: return "Tidy"
+        case .cue: return "Ask Cue"
+        case .folder(let url): return displayName(for: url)
+        }
+    }
+
+    /// Under the title: where a folder is, or what a page is about.
+    var windowSubtitle: String {
+        if !searchText.trimmingCharacters(in: .whitespaces).isEmpty { return "Matched by name" }
+        switch destination {
+        case .folder(let url):
+            let crumbs = breadcrumbs.dropLast().map(\.name)
+            return crumbs.isEmpty ? Formatters.abbreviated((url.plainPath as NSString).deletingLastPathComponent) : crumbs.joined(separator: " › ")
+        case .home: return library.roots.isEmpty ? "" : "\(Formatters.files(index.fileCount)) in \(library.roots.count) folder\(library.roots.count == 1 ? "" : "s")"
+        case .recent: return "Newest first"
+        case .tidy: return "Copies, sizes and names"
+        case .cue: return "Private search"
+        }
+    }
+
     /// The name shown for a folder: the root's own name, else the folder's.
     func displayName(for url: URL) -> String {
         let path = url.plainPath

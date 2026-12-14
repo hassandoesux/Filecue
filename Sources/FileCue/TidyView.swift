@@ -26,10 +26,10 @@ struct TidyView: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Tidy")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.title2.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                 Text("Cue finds copies, big folders and unclear names. Every change goes to Activity, where you can undo it.")
-                    .font(.system(size: 12))
+                    .font(.callout)
                     .foregroundStyle(Palette.inkMuted)
             }
             .padding(.horizontal, 16)
@@ -69,7 +69,7 @@ struct DuplicatesTab: View {
                 VStack(spacing: 12) {
                     ProgressView().controlSize(.small)
                     Text("Comparing files with the same size, byte by byte…")
-                        .font(.system(size: 13))
+                        .font(.body)
                         .foregroundStyle(Palette.inkMuted)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -111,10 +111,10 @@ struct DuplicatesTab: View {
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(extras.formatted()) extra cop\(extras == 1 ? "y" : "ies") in \(groups.count.formatted()) set\(groups.count == 1 ? "" : "s")")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                 Text("Moving the extras to the Trash frees \(Formatters.bytes(bytes)). One copy of each file always stays.")
-                    .font(.system(size: 12))
+                    .font(.callout)
                     .foregroundStyle(Palette.inkMuted)
             }
             Spacer()
@@ -137,19 +137,19 @@ struct DuplicateGroupRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.caption.weight(.semibold))
                     .rotationEffect(.degrees(isExpanded ? 90 : 0))
                     .foregroundStyle(Palette.inkMuted)
                     .frame(width: 12)
                 FileIcon(url: group.keep.url, isFolder: false, size: 22)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(group.keep.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                    Text(group.keep.name).font(.body.weight(.medium)).lineLimit(1)
                     Text("\(group.files.count) copies, \(Formatters.size(group.size)) each")
-                        .font(.system(size: 11)).foregroundStyle(Palette.inkMuted)
+                        .font(.subheadline).foregroundStyle(Palette.inkMuted)
                 }
                 Spacer()
                 Text("Frees \(Formatters.bytes(group.wasted))")
-                    .font(.system(size: 12)).foregroundStyle(Palette.inkMuted)
+                    .font(.callout).foregroundStyle(Palette.inkMuted)
                 Button("Move Extras to Trash") { model.trashExtras(of: [group]) }
                     .controlSize(.small)
             }
@@ -167,14 +167,14 @@ struct DuplicateGroupRow: View {
                         .buttonStyle(.plain)
                         .help("Keep this copy")
                         Text(keeping ? "Keep" : "Extra")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(keeping ? Palette.privateInk : Palette.inkMuted)
                             .frame(width: 40, alignment: .leading)
-                        Text(file.name).font(.system(size: 12)).lineLimit(1)
+                        Text(file.name).font(.callout).lineLimit(1)
                         Text(model.location(ofParent: file.parentPath))
-                            .font(.system(size: 11)).foregroundStyle(Palette.inkMuted).lineLimit(1).truncationMode(.head)
+                            .font(.subheadline).foregroundStyle(Palette.inkMuted).lineLimit(1).truncationMode(.head)
                         Spacer()
-                        Text(Formatters.date(file.modified)).font(.system(size: 11)).foregroundStyle(Palette.inkMuted)
+                        Text(Formatters.date(file.modified)).font(.subheadline).foregroundStyle(Palette.inkMuted)
                         Button { model.reveal([file.url]) } label: { Image(systemName: "magnifyingglass") }
                             .buttonStyle(.borderless)
                             .help("Show in Finder")
@@ -248,14 +248,14 @@ struct SizesTab: View {
             }
             .fixedSize()
             ForEach(Array(path.dropFirst().enumerated()), id: \.offset) { index, p in
-                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Palette.inkMuted)
+                Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(Palette.inkMuted)
                 Button((p as NSString).lastPathComponent) { path = Array(path.prefix(index + 2)) }
                     .buttonStyle(.plain)
                     .font(.system(size: 13, weight: index == path.count - 2 ? .semibold : .regular))
             }
             Spacer()
             Text("\(Formatters.bytes(tree.bytes(in: current))) in this folder")
-                .font(.system(size: 12))
+                .font(.callout)
                 .foregroundStyle(Palette.inkMuted)
             if path.count > 1 {
                 Button("Up") { path.removeLast() }
@@ -276,7 +276,7 @@ struct SizeRow: View {
     var body: some View {
         HStack(spacing: 10) {
             FileIcon(url: item.url, isFolder: item.isDirectory, color: model.color(for: item.url), size: 20)
-            Text(item.name).font(.system(size: 13)).lineLimit(1).frame(width: 220, alignment: .leading)
+            Text(item.name).font(.body).lineLimit(1).frame(width: 220, alignment: .leading)
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Palette.surface2)
@@ -286,10 +286,10 @@ struct SizeRow: View {
             }
             .frame(height: 8)
             Text(Formatters.bytes(item.bytes))
-                .font(.system(size: 12)).monospacedDigit()
+                .font(.callout).monospacedDigit()
                 .frame(width: 80, alignment: .trailing)
             Text(item.isDirectory ? Formatters.files(item.fileCount) : "")
-                .font(.system(size: 11)).foregroundStyle(Palette.inkMuted)
+                .font(.subheadline).foregroundStyle(Palette.inkMuted)
                 .frame(width: 90, alignment: .trailing)
         }
         .padding(.vertical, 3)
@@ -371,7 +371,7 @@ struct CompareTab: View {
                     Button("← Copy \(onlyRight.count) to \(left.lastPathComponent)") { copy(onlyRight, from: right, to: left) }
                 }
             }
-            .font(.system(size: 12))
+            .font(.callout)
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             Divider()
@@ -412,9 +412,9 @@ struct CompareRowView: View {
             Image(systemName: icon)
                 .foregroundStyle(row.status == .same ? Palette.privateInk : Palette.link)
                 .frame(width: 18)
-            Text(row.relativePath).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
+            Text(row.relativePath).font(.callout).lineLimit(1).truncationMode(.middle)
             Spacer()
-            Text(detail).font(.system(size: 11)).foregroundStyle(Palette.inkMuted)
+            Text(detail).font(.subheadline).foregroundStyle(Palette.inkMuted)
             switch row.status {
             case .onlyLeft:
                 Button("Copy →") { copy([pair(from: left, to: right)], "Copied “\(name)” to \(right.lastPathComponent)") }
@@ -519,11 +519,11 @@ struct RenamesTab: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(isWorking ? "Reading \(done) of \(candidates.count)…" : headline)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.body.weight(.semibold))
                     Text(model.ai.status.isReady && model.aiMode == .privateAI
                          ? "Private AI reads each file on this Mac and suggests a name. Edit any name before renaming."
                          : "Without private AI, names come from the file's first line of text or what a picture shows.")
-                        .font(.system(size: 12)).foregroundStyle(Palette.inkMuted)
+                        .font(.callout).foregroundStyle(Palette.inkMuted)
                 }
                 Spacer()
                 if isWorking {
@@ -550,14 +550,14 @@ struct RenamesTab: View {
                         Toggle("", isOn: $proposal.isOn).labelsHidden().toggleStyle(.checkbox)
                         FileIcon(url: proposal.url, isFolder: false, size: 20)
                         Text(proposal.url.lastPathComponent)
-                            .font(.system(size: 12)).foregroundStyle(Palette.inkMuted)
+                            .font(.callout).foregroundStyle(Palette.inkMuted)
                             .lineLimit(1).truncationMode(.middle)
                             .frame(width: 200, alignment: .leading)
-                        Image(systemName: "arrow.right").font(.system(size: 10)).foregroundStyle(Palette.inkMuted)
+                        Image(systemName: "arrow.right").font(.caption).foregroundStyle(Palette.inkMuted)
                         TextField("New name", text: $proposal.newName)
                             .textFieldStyle(.roundedBorder)
                         Text(proposal.url.pathExtension.isEmpty ? "" : ".\(proposal.url.pathExtension)")
-                            .font(.system(size: 12)).foregroundStyle(Palette.inkMuted)
+                            .font(.callout).foregroundStyle(Palette.inkMuted)
                     }
                     .padding(.vertical, 2)
                 }
@@ -626,16 +626,16 @@ struct ActivityTab: View {
                         .padding(.top, 2)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(entry.title)
-                            .font(.system(size: 13))
+                            .font(.body)
                             .foregroundStyle(entry.undone ? Palette.inkMuted : Palette.ink)
                             .strikethrough(entry.undone)
                         Text("\(entry.automatic ? "Cue, on its own" : "You") · \(Formatters.date(entry.date))\(entry.undone ? " · Undone" : "")")
-                            .font(.system(size: 11))
+                            .font(.subheadline)
                             .foregroundStyle(Palette.inkMuted)
                         if entry.changes.count > 1 {
                             Text(entry.changes.prefix(3).map { URL(fileURLWithPath: $0.from).lastPathComponent }.joined(separator: ", ")
                                  + (entry.changes.count > 3 ? " and \(entry.changes.count - 3) more" : ""))
-                                .font(.system(size: 11))
+                                .font(.subheadline)
                                 .foregroundStyle(Palette.inkMuted)
                                 .lineLimit(1)
                         }

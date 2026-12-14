@@ -36,7 +36,6 @@ struct FolderView: View {
             }
         case .loaded(let items):
             VStack(spacing: 0) {
-                FolderHeader(url: url, items: items)
                 switch model.viewMode {
                 case .grid: FolderGridView(items: model.arranged(items), color: model.color(for: url))
                 case .list: FolderListView(items: items, color: model.color(for: url))
@@ -79,11 +78,11 @@ struct FolderHeader: View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(model.displayName(for: url))
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.title2.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
                 Text(summary)
-                    .font(.system(size: 12))
+                    .font(.callout)
                     .foregroundStyle(Palette.inkMuted)
             }
             Spacer()
@@ -118,7 +117,7 @@ struct ViewModeButton: View {
         let isOn = model.viewMode == mode
         Button { model.viewMode = mode } label: {
             Image(systemName: systemImage)
-                .font(.system(size: 13, weight: .medium))
+                .font(.body.weight(.medium))
                 .foregroundStyle(isOn ? Palette.ink : Palette.inkMuted)
                 .frame(width: 30, height: 28)
                 .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(isOn ? Palette.surface2 : .clear))
@@ -166,13 +165,7 @@ struct FolderGridView: View {
             .padding(.bottom, 24)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Text("Hover a folder to peek inside. Click to select, double-click or press Return to open.")
-                .font(.system(size: 12))
-                .foregroundStyle(Palette.inkMuted)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(Palette.surface)
+            FolderStatusBar(items: items)
         }
         .background(
             Color.clear
@@ -213,16 +206,16 @@ struct GridTile: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(spacing: 5) {
+        VStack(spacing: 4) {
             Group {
                 if item.isDirectory {
                     FolderArt(color: noAccess ? .stone : color, isOpen: (isHovering || isSelected) && !noAccess)
-                        .frame(width: side * 1.27)
+                        .frame(width: side * 1.1)
                         .overlay(alignment: .center) {
                             if noAccess {
-                                Image(systemName: "lock")
+                                Image(systemName: "lock.fill")
                                     .font(.system(size: side * 0.14, weight: .semibold))
-                                    .foregroundStyle(Palette.inkMuted)
+                                    .foregroundStyle(.secondary)
                                     .offset(y: side * 0.12)
                             }
                         }
@@ -230,25 +223,29 @@ struct GridTile: View {
                     FileThumbnail(url: item.url, side: side)
                 }
             }
-            .frame(width: side * 1.3, height: side + 4)
-            .padding(.bottom, 4)
+            .frame(width: side + 16, height: side + 8)
+            .padding(4)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isSelected ? Color(nsColor: .unemphasizedSelectedContentBackgroundColor) : .clear))
 
+            // Finder style: the selected name sits in an accent-coloured pill.
             Text(title)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Palette.ink)
-                .lineLimit(1)
+                .font(.callout)
+                .foregroundStyle(isSelected ? Color.white : Palette.ink)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
                 .truncationMode(.middle)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 1)
+                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(isSelected ? Color.accentColor : .clear))
             Text(subtitle)
-                .font(.system(size: 12))
-                .foregroundStyle(Palette.inkMuted)
+                .font(.caption)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 14)
+        .padding(.vertical, 6)
         .frame(maxWidth: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(isSelected ? Palette.mist : .clear))
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
         .task(id: model.reloadToken) {
@@ -310,5 +307,30 @@ struct FolderListView: View {
         } primaryAction: { urls in
             model.open(Array(urls))
         }
+    }
+}
+
+/// The quiet line at the bottom of a folder, like Finder's status bar.
+struct FolderStatusBar: View {
+    let items: [FileItem]
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack {
+            Spacer()
+            Text(text)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer()
+        }
+        .padding(.vertical, 6)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
+    }
+
+    private var text: String {
+        let selected = model.selection.count
+        let total = Formatters.items(items.count)
+        return selected > 0 ? "\(selected) of \(total) selected" : total
     }
 }

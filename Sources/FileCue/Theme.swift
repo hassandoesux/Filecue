@@ -25,24 +25,29 @@ extension Color {
     }
 }
 
-/// Paper & Sky tokens. Each colour has one job (see DESIGN.md).
+/// Paper & Sky on Apple's design system. Neutrals are macOS's own adaptive colours,
+/// so light, dark, Increase Contrast and the wallpaper tint all behave like a Mac app.
+/// The brand lives in the accent, the folder colours, the private-AI green and the Cue gradient.
 enum Palette {
-    static let paper = Color.adaptive(0xF5F3EF, 0x1C1B19)
-    static let surface = Color.adaptive(0xFFFFFF, 0x252421)
-    static let surface2 = Color.adaptive(0xEEEBE5, 0x2F2D2A)
-    /// Selected rows and tiles.
-    static let mist = Color.adaptive(0xDDE2F8, 0x2C3456)
-    static let ink = Color.adaptive(0x1E1C1A, 0xEDEAE5)
-    static let inkMuted = Color.adaptive(0x66615B, 0xA6A098)
-    /// The one action colour: links, selection, focus.
+    /// Window and sidebar background.
+    static let paper = Color(nsColor: .windowBackgroundColor)
+    /// Content background (lists, grids, cards).
+    static let surface = Color(nsColor: .controlBackgroundColor)
+    /// Quiet fills: chips, thumbnails' backing, hover.
+    static let surface2 = Color(nsColor: .quaternarySystemFill)
+    static let ink = Color.primary
+    static let inkMuted = Color.secondary
+    static let line = Color(nsColor: .separatorColor)
+    static let lineStrong = Color(nsColor: .tertiaryLabelColor)
+    /// The app accent: Paper & Sky's sky blue.
     static let link = Color.adaptive(0x3D4FC2, 0x9DA9F2)
-    static let line = Color.adaptive(0xE3DFD8, 0x35322E)
-    static let lineStrong = Color.adaptive(0x8E877E, 0x6F695F)
+    /// Selection and highlight fills, tinted with the accent.
+    static let mist = Color.adaptive(0xDDE2F8, 0x2C3456)
     /// "This stayed on your Mac", and nothing else.
     static let privateInk = Color.adaptive(0x2C6B4A, 0x8FD1A6)
     static let privateSoft = Color.adaptive(0xDCEEDF, 0x1E3828)
     /// A problem the person must act on. Always with words and an icon.
-    static let problem = Color.adaptive(0xB04A12, 0xF2925C)
+    static let problem = Color(nsColor: .systemOrange)
 
     /// The Ask Cue gradient.
     static let cue = LinearGradient(

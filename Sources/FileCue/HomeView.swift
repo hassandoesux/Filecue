@@ -15,7 +15,7 @@ struct HomeView: View {
                             .font(.system(size: 34, weight: .regular))
                             .foregroundStyle(Palette.ink)
                         Text(subtitle)
-                            .font(.system(size: 13))
+                            .font(.body)
                             .foregroundStyle(Palette.inkMuted)
                             .contentTransition(.numericText())
                     }
@@ -75,11 +75,11 @@ struct AskBar: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "sparkles")
-                .font(.system(size: 15, weight: .medium))
+                .font(.title3.weight(.medium))
                 .foregroundStyle(Palette.cue)
             TextField("Ask Cue about your files, or find one by name", text: $text)
                 .textFieldStyle(.plain)
-                .font(.system(size: 14))
+                .font(.title3)
                 .focused($isFocused)
                 .onSubmit(submit)
                 .onKeyPress(.downArrow) { move(1) }
@@ -168,10 +168,10 @@ struct MatchDropdown: View {
                         .lineLimit(1)
                     Spacer()
                     Text("Return")
-                        .font(.system(size: 11))
+                        .font(.subheadline)
                         .foregroundStyle(Palette.inkMuted)
                 }
-                .font(.system(size: 13))
+                .font(.body)
                 .padding(.horizontal, 12)
                 .frame(height: 34)
                 .background(highlighted == nil ? Palette.mist : .clear)
@@ -181,7 +181,7 @@ struct MatchDropdown: View {
 
             if !matches.isEmpty {
                 Text("Or open by name")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Palette.inkMuted)
                     .padding(.horizontal, 12)
                     .padding(.top, 8)
@@ -197,12 +197,12 @@ struct MatchDropdown: View {
                                 .truncationMode(.middle)
                             Spacer(minLength: 12)
                             Text(model.location(ofParent: hit.entry.parentPath))
-                                .font(.system(size: 11))
+                                .font(.subheadline)
                                 .foregroundStyle(Palette.inkMuted)
                                 .lineLimit(1)
                                 .truncationMode(.head)
                         }
-                        .font(.system(size: 13))
+                        .font(.body)
                         .padding(.horizontal, 12)
                         .frame(height: 32)
                         .background(highlighted == index ? Palette.mist : .clear)
@@ -243,11 +243,11 @@ struct SectionHeader<Trailing: View>: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(Palette.ink)
             if let caption {
                 Text(caption)
-                    .font(.system(size: 12))
+                    .font(.callout)
                     .foregroundStyle(Palette.inkMuted)
             }
             Spacer()
@@ -303,13 +303,13 @@ struct BusyFolderCard: View {
                     FolderArt(color: color, isOpen: isHovering, showsPapers: false)
                         .frame(width: 30)
                     Text(name)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
                         .truncationMode(.head)
                     Spacer(minLength: 6)
                     Text(folder.label)
-                        .font(.system(size: 12))
+                        .font(.callout)
                         .foregroundStyle(Palette.inkMuted)
                 }
                 .padding(.horizontal, 14)
@@ -337,7 +337,7 @@ struct PickUpSection: View {
             SectionHeader(title: "Pick up where you left off") {
                 Button("See all") { model.go(.recent) }
                     .buttonStyle(.link)
-                    .font(.system(size: 12))
+                    .font(.callout)
             }
             LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
                 ForEach(model.recentFiles.prefix(6)) { file in
@@ -372,12 +372,12 @@ struct RecentTile: View {
                     .strokeBorder(isHovering ? Palette.lineStrong.opacity(0.5) : .clear))
                 .padding(.bottom, 4)
                 Text(model.label(entry.name, isFolder: false))
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.body.weight(.medium))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text("\((entry.parentPath as NSString).lastPathComponent) · \(Formatters.date(entry.modified))")
-                    .font(.system(size: 12))
+                    .font(.callout)
                     .foregroundStyle(Palette.inkMuted)
                     .lineLimit(1)
             }
@@ -401,10 +401,10 @@ struct WelcomeView: View {
                 .frame(width: 112)
                 .padding(.bottom, 8)
             Text("Add a folder to get started")
-                .font(.system(size: 22, weight: .semibold))
+                .font(.title.weight(.semibold))
                 .foregroundStyle(Palette.ink)
             Text("FileCue shows and searches only the folders you add. Nothing leaves this Mac.")
-                .font(.system(size: 13))
+                .font(.body)
                 .foregroundStyle(Palette.inkMuted)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 380)
@@ -419,7 +419,7 @@ struct WelcomeView: View {
             }
             .controlSize(.small)
             Text("You can also drag a folder onto the sidebar.")
-                .font(.system(size: 11))
+                .font(.subheadline)
                 .foregroundStyle(Palette.inkMuted)
                 .padding(.top, 4)
         }

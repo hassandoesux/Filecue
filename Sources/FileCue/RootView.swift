@@ -9,28 +9,20 @@ struct RootView: View {
         @Bindable var model = model
         NavigationSplitView {
             SidebarView()
-                .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 300)
+                .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
         } detail: {
-            // Paper & Sky: paper window, content on white cards.
-            HStack(spacing: 8) {
-                DetailView()
-                    .card()
-                if previewShown {
+            DetailView()
+                .background(Palette.surface)
+                .navigationTitle(model.windowTitle)
+                .navigationSubtitle(model.windowSubtitle)
+                .inspector(isPresented: previewShown) {
                     PreviewPane()
-                        .frame(width: 300)
-                        .card()
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                        .inspectorColumnWidth(min: 260, ideal: 300, max: 420)
                 }
-            }
-            .padding(.trailing, 8)
-            .padding(.bottom, 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Palette.paper)
-            .animation(.snappy, value: previewShown)
         }
         .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search by name")
         .toolbar { WindowToolbar(model: model) }
-        .background(WindowStyler())
+        .tint(Palette.link)
         .overlay(alignment: .bottom) { NoticeBanner() }
         .sheet(item: $model.pendingConsent) { request in
             ConsentSheet(request: request)
@@ -43,38 +35,11 @@ struct RootView: View {
         .frame(minWidth: 880, minHeight: 560)
     }
 
-    private var previewShown: Bool {
-        model.showPreview && (model.destination.showsPreview || !model.searchText.isEmpty)
+    private var previewShown: Binding<Bool> {
+        Binding(
+            get: { model.showPreview && (model.destination.showsPreview || !model.searchText.isEmpty) },
+            set: { model.showPreview = $0 })
     }
-}
-
-extension View {
-    /// A white rounded card on the paper window, as in the designs.
-    func card() -> some View {
-        self
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Palette.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.line.opacity(0.7)))
-    }
-}
-
-/// Gives the window the paper colour behind a transparent title bar.
-struct WindowStyler: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        DispatchQueue.main.async {
-            guard let window = view.window else { return }
-            // Only the colour: changing the title bar after SwiftUI has laid out the
-            // window can shift where clicks land (the sidebar hit the row below).
-            window.backgroundColor = NSColor(name: nil) { appearance in
-                appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(hex: 0x1C1B19) : NSColor(hex: 0xF5F3EF)
-            }
-        }
-        return view
-    }
-
-    func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
 struct DetailView: View {
@@ -103,21 +68,24 @@ struct WindowToolbar: ToolbarContent {
     let model: AppModel
 
     var body: some ToolbarContent {
-        ToolbarItemGroup(placement: .navigation) {
-            Button { model.goBack() } label: { Label("Back", systemImage: "chevron.left") }
-                .disabled(!model.canGoBack)
-                .help("Back")
-            Button { model.goForward() } label: { Label("Forward", systemImage: "chevron.right") }
-                .disabled(!model.canGoForward)
-                .help("Forward")
-        }
         ToolbarItem(placement: .navigation) {
-            BreadcrumbBar()
+            ControlGroup {
+                Button { model.goBack() } label: { Label("Back", systemImage: "chevron.left") }
+                    .disabled(!model.canGoBack)
+                    .help("Back")
+                Button { model.goForward() } label: { Label("Forward", systemImage: "chevron.right") }
+                    .disabled(!model.canGoForward)
+                    .help("Forward")
+            }
+            .controlGroupStyle(.navigation)
         }
         ToolbarItemGroup(placement: .primaryAction) {
+            if model.currentFolder != nil && model.searchText.isEmpty {
+                ViewModePicker()
+            }
             PrivacyBadge()
-            Button { model.showPreview.toggle() } label: { Label("Preview", systemImage: "sidebar.right") }
-                .help(model.showPreview ? "Hide preview" : "Show preview")
+            Button { model.showPreview.toggle() } label: { Label("Inspector", systemImage: "sidebar.trailing") }
+                .help(model.showPreview ? "Hide the inspector" : "Show the inspector")
                 .disabled(!model.destination.showsPreview && model.searchText.isEmpty)
         }
     }
@@ -138,53 +106,25 @@ struct ViewModePicker: View {
     }
 }
 
-struct BreadcrumbBar: View {
+/// Says where files are handled. Green means "stayed on this Mac".
+struct PrivacyBadge: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let crumbs = model.searchText.isEmpty ? model.breadcrumbs : [Crumb(name: "Search", url: nil)]
-        // Deep paths keep the first crumb and the last three.
-        let shown: [Crumb?] = crumbs.count > 4 ? [crumbs[0], nil] + crumbs.suffix(3).map { Optional($0) } : crumbs.map { $0 }
+        let ownKey = model.aiMode == .ownKey && model.hasCloudKey
         HStack(spacing: 5) {
-            ForEach(Array(shown.enumerated()), id: \.offset) { index, crumb in
-                if index > 0 {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(Palette.inkMuted)
-                }
-                if let crumb {
-                    let isLast = index == shown.count - 1
-                    Button(crumb.name) {
-                        if let url = crumb.url { model.go(.folder(url)) }
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 13, weight: isLast ? .semibold : .regular))
-                    .foregroundStyle(isLast ? Palette.ink : Palette.inkMuted)
-                    .disabled(crumb.url == nil || isLast)
-                    .lineLimit(1)
-                } else {
-                    Text("…").foregroundStyle(Palette.inkMuted)
-                }
-            }
+            Image(systemName: ownKey ? "key.fill" : "lock.fill")
+                .font(.caption.weight(.semibold))
+            Text(ownKey ? "Asks before sending" : "On this Mac")
+                .font(.callout.weight(.medium))
         }
-        .padding(.leading, 6)
-    }
-}
-
-/// Says where files are handled. Green means "stayed on this Mac".
-struct PrivacyBadge: View {
-    var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "lock.fill")
-                .font(.system(size: 10, weight: .semibold))
-            Text("On this Mac")
-                .font(.system(size: 12, weight: .medium))
-        }
-        .foregroundStyle(Palette.privateInk)
+        .foregroundStyle(ownKey ? Palette.link : Palette.privateInk)
         .padding(.horizontal, 9)
         .frame(height: 24)
-        .background(Capsule().fill(Palette.privateSoft))
-        .help("FileCue reads your files on this Mac. Nothing is sent anywhere.")
+        .background(Capsule().fill(ownKey ? Palette.mist : Palette.privateSoft))
+        .help(ownKey
+              ? "Ask Cue can use your \(model.cloudProvider.displayName) key. FileCue shows what will be sent and asks first."
+              : "FileCue reads your files on this Mac. Nothing is sent anywhere.")
         .accessibilityElement(children: .combine)
     }
 }
@@ -196,22 +136,22 @@ struct NoticeBanner: View {
         if let notice = model.notice {
             HStack(spacing: 10) {
                 Text(notice)
-                    .font(.system(size: 12))
+                    .font(.callout)
                     .foregroundStyle(Palette.ink)
                 if let undo = model.noticeUndo {
                     Button("Undo") { model.undo(undo) }
                         .buttonStyle(.link)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.callout.weight(.semibold))
                 }
                 Button("Dismiss") { model.notice = nil; model.noticeUndo = nil }
                     .buttonStyle(.link)
-                    .font(.system(size: 12))
+                    .font(.callout)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Palette.surface))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line))
-            .shadow(color: .black.opacity(0.1), radius: 12, y: 4)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.line))
+            .shadow(color: .black.opacity(0.12), radius: 14, y: 5)
             .padding(.bottom, 16)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: notice) {

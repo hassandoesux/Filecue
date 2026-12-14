@@ -28,20 +28,23 @@ public struct LocalBackend: AIBackend {
 }
 
 public enum CloudProvider: String, CaseIterable, Codable, Sendable, Identifiable {
-    case anthropic, openai
+    case anthropic, openai, gemini
     public var id: Self { self }
 
     public var displayName: String {
         switch self {
         case .anthropic: return "Anthropic"
         case .openai: return "OpenAI"
+        case .gemini: return "Google Gemini"
         }
     }
 
+    /// Used until the key check picks a newer model from the account's own list.
     public var defaultModel: String {
         switch self {
         case .anthropic: return "claude-haiku-4-5"
         case .openai: return "gpt-5.4-mini"
+        case .gemini: return "gemini-flash-latest"
         }
     }
 
@@ -50,6 +53,7 @@ public enum CloudProvider: String, CaseIterable, Codable, Sendable, Identifiable
         switch self {
         case .anthropic: return URL(string: "https://console.anthropic.com/settings/keys")!
         case .openai: return URL(string: "https://platform.openai.com/api-keys")!
+        case .gemini: return URL(string: "https://aistudio.google.com/apikey")!
         }
     }
 }
@@ -109,6 +113,16 @@ public struct CloudBackend: AIBackend {
                 "response_format": ["type": "json_object"],
                 "messages": [["role": "system", "content": instruction], ["role": "user", "content": user]],
             ])
+        case .gemini:
+            let name = model.hasPrefix("models/") ? String(model.dropFirst(7)) : model
+            let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
+            request = URLRequest(url: URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(encoded):generateContent")!)
+            request.setValue(key, forHTTPHeaderField: "x-goog-api-key")
+            request.httpBody = try JSONSerialization.data(withJSONObject: [
+                "systemInstruction": ["parts": [["text": instruction]]],
+                "contents": [["role": "user", "parts": [["text": user]]]],
+                "generationConfig": ["responseMimeType": "application/json"],
+            ])
         }
         request.httpMethod = "POST"
         request.timeoutInterval = 60
@@ -123,15 +137,23 @@ public struct CloudBackend: AIBackend {
             text = ((object?["content"] as? [[String: Any]])?.first { $0["type"] as? String == "text" })?["text"] as? String
         case .openai:
             text = (((object?["choices"] as? [[String: Any]])?.first)?["message"] as? [String: Any])?["content"] as? String
+        case .gemini:
+            let parts = (((object?["candidates"] as? [[String: Any]])?.first)?["content"] as? [String: Any])?["parts"] as? [[String: Any]]
+            text = parts?.compactMap { $0["text"] as? String }.joined()
         }
         guard let text, let json = JSONText.firstObject(in: text) else { throw CloudError.badAnswer }
         return json
     }
 
     /// Checks the key with a request that sends none of the person's files.
-    public func validate() async throws {
+    /// For Gemini, returns the newest Flash model the key can use.
+    @discardableResult
+    public func validate() async throws -> String? {
         var request: URLRequest
         switch provider {
+        case .gemini:
+            request = URLRequest(url: URL(string: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200")!)
+            request.setValue(key, forHTTPHeaderField: "x-goog-api-key")
         case .anthropic:
             request = URLRequest(url: URL(string: "https://api.anthropic.com/v1/models?limit=1")!)
             request.setValue(key, forHTTPHeaderField: "x-api-key")
@@ -143,6 +165,28 @@ public struct CloudBackend: AIBackend {
         request.timeoutInterval = 20
         let (data, response) = try await send(request)
         try Self.check(response, data)
+        guard provider == .gemini else { return nil }
+        let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let models = (object?["models"] as? [[String: Any]] ?? []).compactMap { model -> (String, [String])? in
+            guard let name = model["name"] as? String else { return nil }
+            return (name, model["supportedGenerationMethods"] as? [String] ?? [])
+        }
+        return Self.newestFlash(models)
+    }
+
+    /// "models/gemini-3.8-flash" over "models/gemini-3.5-flash"; skips lite, image, audio and preview variants.
+    public static func newestFlash(_ models: [(name: String, methods: [String])]) -> String? {
+        let candidates = models.compactMap { model -> (String, [Int])? in
+            let name = model.name.hasPrefix("models/") ? String(model.name.dropFirst(7)) : model.name
+            guard model.methods.contains("generateContent"), name.hasPrefix("gemini-"), name.contains("flash"),
+                  !["lite", "image", "tts", "audio", "live", "preview", "exp", "thinking", "8b"].contains(where: name.contains)
+            else { return nil }
+            let version = name.dropFirst("gemini-".count).prefix { $0.isNumber || $0 == "." }
+            let numbers = version.split(separator: ".").compactMap { Int($0) }
+            guard !numbers.isEmpty else { return nil }
+            return (name, numbers)
+        }
+        return candidates.max { a, b in a.1.lexicographicallyPrecedes(b.1) }?.0
     }
 
     private func send(_ request: URLRequest) async throws -> (Data, URLResponse) {

@@ -111,6 +111,19 @@ final class AnsweringTests: XCTestCase {
         XCTAssertEqual(CueAnswering.searchTerms(for: "How much was invoice 1041?", reading: CueQuery(text: "")), ["invoice", "1041"])
     }
 
+    func testPicksTheNewestGeminiFlash() {
+        let models: [(name: String, methods: [String])] = [
+            ("models/gemini-3.5-flash", ["generateContent"]),
+            ("models/gemini-3.8-flash", ["generateContent"]),
+            ("models/gemini-3.8-flash-lite", ["generateContent"]),
+            ("models/gemini-3.9-flash-preview-05", ["generateContent"]),
+            ("models/gemini-3.8-pro", ["generateContent"]),
+            ("models/text-embedding-004", ["embedContent"]),
+        ]
+        XCTAssertEqual(CloudBackend.newestFlash(models), "gemini-3.8-flash")
+        XCTAssertNil(CloudBackend.newestFlash([]))
+    }
+
     func testJSONInsideWords() {
         let data = JSONText.firstObject(in: "Sure! {\"name\": \"A {b}\"} Hope that helps.")
         XCTAssertEqual(data.flatMap { String(data: $0, encoding: .utf8) }, "{\"name\": \"A {b}\"}")

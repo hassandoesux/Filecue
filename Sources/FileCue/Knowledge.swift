@@ -83,7 +83,9 @@ extension AppModel {
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .invalidKey }
         do {
-            try await CloudBackend(provider: provider, key: trimmed, model: cloudModel).validate()
+            let best = try await CloudBackend(provider: provider, key: trimmed, model: "").validate()
+            if let best, provider == .gemini { cloudModel = best }
+            if provider != .gemini && cloudProvider != provider { cloudModel = "" }
         } catch let error as CloudError {
             return error
         } catch {

@@ -12,11 +12,11 @@ struct SearchResultsView: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Results for “\(query)”")
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.title.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
                 Text(caption)
-                    .font(.system(size: 12))
+                    .font(.callout)
                     .foregroundStyle(Palette.inkMuted)
             }
             .padding(.horizontal, 24)
@@ -31,7 +31,7 @@ struct SearchResultsView: View {
                         .foregroundStyle(Palette.inkMuted)
                     Spacer()
                 }
-                .font(.system(size: 12))
+                .font(.callout)
                 .padding(.horizontal, 12)
                 .frame(height: 32)
                 .background(RoundedRectangle(cornerRadius: 8).fill(Palette.paper))
@@ -79,10 +79,10 @@ struct RecentView: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Recent")
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.title.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                 Text("The files you changed most recently, newest first.")
-                    .font(.system(size: 12))
+                    .font(.callout)
                     .foregroundStyle(Palette.inkMuted)
             }
             .padding(.horizontal, 24)

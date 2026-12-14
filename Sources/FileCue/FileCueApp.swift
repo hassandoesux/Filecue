@@ -31,7 +31,7 @@ struct FileCueApp: App {
                 }
         }
         .defaultSize(width: 1240, height: 780)
-        .windowToolbarStyle(.unified(showsTitle: false))
+        .windowToolbarStyle(.unified)
         .commands { FileCueCommands(model: model) }
 
         Settings {

@@ -50,16 +50,16 @@ struct PreviewContent: View {
                     if let item {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(item.isDirectory ? model.displayName(for: url) : item.name)
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.title3.weight(.semibold))
                                 .foregroundStyle(Palette.ink)
                                 .textSelection(.enabled)
                                 .fixedSize(horizontal: false, vertical: true)
                             Text(description(for: item))
-                                .font(.system(size: 12))
+                                .font(.callout)
                                 .foregroundStyle(Palette.inkMuted)
                                 .fixedSize(horizontal: false, vertical: true)
                             Text(Formatters.abbreviated(url.plainPath))
-                                .font(.system(size: 12, design: .monospaced))
+                                .font(.callout.monospaced())
                                 .foregroundStyle(Palette.inkMuted)
                                 .lineLimit(2)
                                 .truncationMode(.middle)
@@ -89,26 +89,13 @@ struct PreviewContent: View {
 
             if let item {
                 HStack(spacing: 8) {
-                    Button { model.open(url) } label: {
-                        Text(item.isDirectory ? "Open Folder" : "Open")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 16)
-                            .frame(height: 32)
-                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(hex: 0x1F2A4D)))
-                    }
-                    .buttonStyle(.plain)
-                    Button { model.reveal([url]) } label: {
-                        Text("Show in Finder")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(Palette.ink)
-                            .padding(.horizontal, 16)
-                            .frame(height: 32)
-                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Palette.mist))
-                    }
-                    .buttonStyle(.plain)
+                    Button(item.isDirectory ? "Open Folder" : "Open") { model.open(url) }
+                        .buttonStyle(.borderedProminent)
+                    Button("Show in Finder") { model.reveal([url]) }
+                        .buttonStyle(.bordered)
                     Spacer(minLength: 0)
                 }
+                .controlSize(.large)
                 .padding(16)
             }
         }
@@ -170,16 +157,15 @@ struct InfoRow: View {
     let value: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Palette.inkMuted)
+        LabeledContent {
             Text(value)
-                .font(.system(size: 12))
-                .foregroundStyle(Palette.ink)
+                .multilineTextAlignment(.trailing)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
+        } label: {
+            Text(label).foregroundStyle(.secondary)
         }
+        .font(.callout)
     }
 }
 
@@ -198,22 +184,22 @@ struct SummaryBlock: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Image(systemName: "sparkles").foregroundStyle(Palette.cue)
-                    Text("Summary").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.inkMuted)
+                    Text("Summary").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.inkMuted)
                 }
                 if let summary {
                     Text(summary)
-                        .font(.system(size: 12))
+                        .font(.callout)
                         .foregroundStyle(Palette.ink)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if isWorking {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.mini)
-                        Text("Reading…").font(.system(size: 12)).foregroundStyle(Palette.inkMuted)
+                        Text("Reading…").font(.callout).foregroundStyle(Palette.inkMuted)
                     }
                 } else if tried && provider == nil {
                     Text("There isn't enough text in this file to summarise.")
-                        .font(.system(size: 12)).foregroundStyle(Palette.inkMuted)
+                        .font(.callout).foregroundStyle(Palette.inkMuted)
                 } else {
                     Button(provider.map { "Summarise with \($0)…" } ?? "Summarise", action: summarize)
                         .controlSize(.small)

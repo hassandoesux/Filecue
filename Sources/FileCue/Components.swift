@@ -11,7 +11,7 @@ struct CueButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 14)
                 .frame(height: 32)
@@ -45,33 +45,28 @@ struct ItemMenu: View {
     }
 }
 
-/// A centred message with an icon and the buttons that fix the situation.
+/// A centred message with an icon and the buttons that fix the situation
+/// (macOS's standard empty state).
 struct MessageView<Actions: View>: View {
     let systemImage: String
-    var tint: Color = Palette.inkMuted
+    var tint: Color = .secondary
     let title: String
     let message: String
     @ViewBuilder var actions: () -> Actions
 
     var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: systemImage)
-                .font(.system(size: 30, weight: .regular))
-                .foregroundStyle(tint)
-                .padding(.bottom, 4)
-            Text(title)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Palette.ink)
-                .multilineTextAlignment(.center)
+        ContentUnavailableView {
+            Label {
+                Text(title)
+            } icon: {
+                Image(systemName: systemImage)
+                    .foregroundStyle(tint)
+            }
+        } description: {
             Text(message)
-                .font(.system(size: 13))
-                .foregroundStyle(Palette.inkMuted)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 380)
-            HStack(spacing: 10) { actions() }
-                .padding(.top, 6)
+        } actions: {
+            actions()
         }
-        .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
@@ -127,22 +122,16 @@ struct ProblemView: View {
     }
 }
 
-/// A small rounded button used for suggestions on Home.
+/// A suggestion on Home, as a native capsule button.
 struct Chip: View {
     let title: String
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 12))
-                .foregroundStyle(Palette.ink)
-                .padding(.horizontal, 12)
-                .frame(height: 28)
-                .background(Capsule().fill(Palette.surface))
-                .overlay(Capsule().strokeBorder(Palette.line))
-        }
-        .buttonStyle(.plain)
+        Button(title, action: action)
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.regular)
     }
 }
 

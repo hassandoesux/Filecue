@@ -66,7 +66,7 @@ struct GeneralSettings: View {
                 }
             } footer: {
                 Text("Resetting keeps your folders. Only these preferences go back to how FileCue first opens.")
-                    .font(.system(size: 11))
+                    .font(.subheadline)
                     .foregroundStyle(Palette.inkMuted)
             }
         }
@@ -211,7 +211,7 @@ struct IconSizePreview: View {
         HStack(alignment: .bottom, spacing: 18) {
             VStack(spacing: 4) {
                 FolderArt(color: .mist).frame(width: side * 1.05)
-                Text("Invoices").font(.system(size: 11)).foregroundStyle(Palette.ink)
+                Text("Invoices").font(.subheadline).foregroundStyle(Palette.ink)
             }
             VStack(spacing: 4) {
                 RoundedRectangle(cornerRadius: 4)
@@ -226,7 +226,7 @@ struct IconSizePreview: View {
                         .padding(side * 0.1)
                     }
                     .frame(width: side * 0.78, height: side)
-                Text("Budget.pdf").font(.system(size: 11)).foregroundStyle(Palette.ink)
+                Text("Budget.pdf").font(.subheadline).foregroundStyle(Palette.ink)
             }
         }
         .frame(maxWidth: .infinity)
@@ -243,7 +243,7 @@ struct FoldersSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("FileCue shows and searches only these folders. Removing one here doesn't delete anything.")
-                .font(.system(size: 12))
+                .font(.callout)
                 .foregroundStyle(Palette.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -253,16 +253,16 @@ struct FoldersSettings: View {
                         MiniFolder(color: root.color, size: 22)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(root.name)
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.body.weight(.medium))
                             Text(Formatters.abbreviated(root.path))
-                                .font(.system(size: 11))
+                                .font(.subheadline)
                                 .foregroundStyle(Palette.inkMuted)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                         }
                         Spacer()
                         Text(Formatters.files(model.index.fileCount(in: root.id)))
-                            .font(.system(size: 11))
+                            .font(.subheadline)
                             .foregroundStyle(Palette.inkMuted)
                         Picker("Colour", selection: colorBinding(for: root)) {
                             ForEach(FolderColor.allCases, id: \.self) { color in
@@ -322,7 +322,7 @@ struct AISettings: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(mode.title)
                             Text(mode.detail)
-                                .font(.system(size: 11))
+                                .font(.subheadline)
                                 .foregroundStyle(Palette.inkMuted)
                         }
                         .tag(mode)
@@ -333,7 +333,7 @@ struct AISettings: View {
                 Text("AI for descriptions")
             } footer: {
                 Text("Searching by name never uses AI. Reading inside your files always happens on this Mac.")
-                    .font(.system(size: 11))
+                    .font(.subheadline)
                     .foregroundStyle(Palette.inkMuted)
             }
 
@@ -417,7 +417,7 @@ struct TidySettings: View {
                 Text("What Cue does on its own")
             } footer: {
                 Text("Cue checks when FileCue opens. Everything it changes is listed in Tidy › Activity, where you can undo it. Files changed in the last 10 minutes are left alone.")
-                    .font(.system(size: 11))
+                    .font(.subheadline)
                     .foregroundStyle(Palette.inkMuted)
             }
             Section {
@@ -475,12 +475,12 @@ struct OwnKeySection: View {
                     .textFieldStyle(.roundedBorder)
                 if let problem {
                     Label(problem, systemImage: "exclamationmark.circle")
-                        .font(.system(size: 12))
+                        .font(.callout)
                         .foregroundStyle(Palette.problem)
                 }
                 HStack {
                     Link("Get a key", destination: provider.keysPage)
-                        .font(.system(size: 12))
+                        .font(.callout)
                     Spacer()
                     if checking { ProgressView().controlSize(.small) }
                     Button("Check and Save") {
@@ -504,7 +504,7 @@ struct OwnKeySection: View {
             Text("Your own key")
         } footer: {
             Text("The key stays in your Mac's Keychain. FileCue checks it with a request that sends none of your files. Your provider bills you directly.")
-                .font(.system(size: 11))
+                .font(.subheadline)
                 .foregroundStyle(Palette.inkMuted)
         }
         .onAppear { provider = model.cloudProvider }
@@ -564,7 +564,7 @@ struct SearchSettings: View {
                 }
             } footer: {
                 Text("FileCue keeps a list of file names in memory to search by name. It's rebuilt when FileCue opens or your folders change, and it never leaves this Mac.")
-                    .font(.system(size: 11))
+                    .font(.subheadline)
                     .foregroundStyle(Palette.inkMuted)
             }
         }
@@ -610,19 +610,19 @@ struct AboutSettings: View {
             FolderArt(color: .mist, isOpen: true)
                 .frame(width: 72)
             Text("FileCue")
-                .font(.system(size: 20, weight: .semibold))
+                .font(.title.weight(.semibold))
             Text(version)
-                .font(.system(size: 12))
+                .font(.callout)
                 .foregroundStyle(Palette.inkMuted)
             Text("Find the file you mean, privately, on your Mac.\nFree and open source under the MIT License.")
-                .font(.system(size: 12))
+                .font(.callout)
                 .foregroundStyle(Palette.inkMuted)
                 .multilineTextAlignment(.center)
                 .padding(.top, 4)
             Link("Source code on GitHub", destination: URL(string: "https://github.com/hassandoesux/Filecue")!)
-                .font(.system(size: 12))
+                .font(.callout)
             Text("Private AI runs on Ollama, included under the MIT License.")
-                .font(.system(size: 11))
+                .font(.subheadline)
                 .foregroundStyle(Palette.inkMuted)
             PrivacyBadge()
                 .padding(.top, 6)
