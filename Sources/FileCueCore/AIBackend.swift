@@ -271,7 +271,7 @@ public enum CueAnswering {
         """
         You answer questions about a person's own files, using only the numbered excerpts given.
         Reply with JSON only: {"answer": "...", "source": N, "quote": "..."}.
-        - answer: one short sentence that answers every part of the question directly, with the exact figures, dates or names.
+        - answer: one short sentence that answers every part of the question directly, with the exact figures, dates or names. Speak to the person as "you" ("You paid…").
         - source: the number of the excerpt the answer comes from.
         - quote: the few words from that excerpt that show it (at most 20 words, copied exactly).
         If the excerpts don't answer the question, reply {"answer": "", "source": 0, "quote": ""}. Never guess.
