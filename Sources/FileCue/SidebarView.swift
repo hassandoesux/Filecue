@@ -7,8 +7,10 @@ struct SidebarView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 1) {
+        // The system sidebar list keeps clicks and drawing in step under the toolbar;
+        // a plain ScrollView here put every click one row too high.
+        List {
+            Group {
                 SidebarRow(title: "Home", isSelected: selected == .home) {
                     Image(systemName: "house")
                 } action: { model.go(.home) }
@@ -18,28 +20,30 @@ struct SidebarView: View {
                 SidebarRow(title: "Tidy", isSelected: selected == .tidy) {
                     Image(systemName: "wand.and.stars")
                 } action: { model.go(.tidy) }
-
-                if !model.library.saved.isEmpty {
-                    SidebarHeader(title: "Saved")
-                    ForEach(model.library.saved) { pin in
-                        SavedRow(pin: pin, isSelected: selected == .saved(pin.id))
-                    }
-                }
-
-                SidebarHeader(title: "Folders")
-                ForEach(model.library.roots) { root in
-                    FolderTreeRow(url: root.url, name: root.name, color: root.color,
-                                  tag: .root(root.id), depth: 0, root: root)
-                }
-                SidebarRow(title: "Add Folder…", isSelected: false, muted: true) {
-                    Image(systemName: "plus")
-                } action: { model.addFolderWithPanel() }
             }
-            .padding(.horizontal, 10)
-            .padding(.top, 4)
-            .padding(.bottom, 12)
+            .sidebarListRow()
+
+            if !model.library.saved.isEmpty {
+                SidebarHeader(title: "Saved").sidebarListRow()
+                ForEach(model.library.saved) { pin in
+                    SavedRow(pin: pin, isSelected: selected == .saved(pin.id))
+                        .sidebarListRow()
+                }
+            }
+
+            SidebarHeader(title: "Folders").sidebarListRow()
+            ForEach(model.library.roots) { root in
+                FolderTreeRow(url: root.url, name: root.name, color: root.color,
+                              tag: .root(root.id), depth: 0, root: root)
+                    .sidebarListRow()
+            }
+            SidebarRow(title: "Add Folder…", isSelected: false, muted: true) {
+                Image(systemName: "plus")
+            } action: { model.addFolderWithPanel() }
+            .sidebarListRow()
         }
-        .scrollIndicators(.never)
+        .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 6) {
                 AIStatusCard()
@@ -61,6 +65,16 @@ struct SidebarView: View {
 
     private var selected: SidebarItem? {
         model.searchText.isEmpty ? model.sidebarItem : nil
+    }
+}
+
+extension View {
+    /// A sidebar list row with no system background, separator or extra insets.
+    func sidebarListRow() -> some View {
+        self
+            .listRowInsets(EdgeInsets(top: 1, leading: 0, bottom: 1, trailing: 0))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
     }
 }
 

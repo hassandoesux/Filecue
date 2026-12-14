@@ -30,7 +30,6 @@ struct RootView: View {
         }
         .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search by name")
         .toolbar { WindowToolbar(model: model) }
-        .toolbarBackground(.hidden, for: .windowToolbar)
         .background(WindowStyler())
         .overlay(alignment: .bottom) { NoticeBanner() }
         .sheet(item: $model.pendingConsent) { request in
