@@ -66,8 +66,8 @@ struct WindowStyler: NSViewRepresentable {
         let view = NSView()
         DispatchQueue.main.async {
             guard let window = view.window else { return }
-            window.titlebarAppearsTransparent = true
-            window.titlebarSeparatorStyle = .none
+            // Only the colour: changing the title bar after SwiftUI has laid out the
+            // window can shift where clicks land (the sidebar hit the row below).
             window.backgroundColor = NSColor(name: nil) { appearance in
                 appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(hex: 0x1C1B19) : NSColor(hex: 0xF5F3EF)
             }

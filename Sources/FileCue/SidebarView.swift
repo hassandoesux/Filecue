@@ -93,37 +93,47 @@ struct SidebarRow<Icon: View>: View {
     @State private var isHovering = false
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             if let disclosure {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
-                    .rotationEffect(.degrees(disclosure ? 90 : 0))
-                    .foregroundStyle(Palette.inkMuted)
-                    .frame(width: 12, height: 24)
-                    .contentShape(Rectangle())
-                    .onTapGesture { toggle?() }
-                    .accessibilityLabel(disclosure ? "Collapse \(title)" : "Expand \(title)")
-                    .accessibilityAddTraits(.isButton)
+                Button { toggle?() } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .rotationEffect(.degrees(disclosure ? 90 : 0))
+                        .foregroundStyle(Palette.inkMuted)
+                        .frame(width: 14, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(disclosure ? "Collapse \(title)" : "Expand \(title)")
             } else if indent > 0 || toggle != nil {
-                Color.clear.frame(width: 12, height: 1)
+                Color.clear.frame(width: 14, height: 1)
             }
 
-            icon()
-                .font(.system(size: 13, weight: .regular))
-                .foregroundStyle(isSelected ? Palette.ink : Palette.inkMuted)
-                .frame(width: 18)
-            Text(title)
-                .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
-                .foregroundStyle(muted ? Palette.inkMuted : Palette.ink)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer(minLength: 4)
-            if let count {
-                Text(count.formatted())
-                    .font(.system(size: 12))
-                    .foregroundStyle(Palette.inkMuted)
-                    .monospacedDigit()
+            Button(action: action) {
+                HStack(spacing: 8) {
+                    icon()
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundStyle(isSelected ? Palette.ink : Palette.inkMuted)
+                        .frame(width: 18)
+                    Text(title)
+                        .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                        .foregroundStyle(muted ? Palette.inkMuted : Palette.ink)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 4)
+                    if let count {
+                        Text(count.formatted())
+                            .font(.system(size: 12))
+                            .foregroundStyle(Palette.inkMuted)
+                            .monospacedDigit()
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .help(title)
+            .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         }
         .padding(.leading, 8 + indent)
         .padding(.trailing, 10)
@@ -131,11 +141,7 @@ struct SidebarRow<Icon: View>: View {
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(isSelected ? Palette.mist : isHovering ? Palette.surface2.opacity(0.7) : .clear))
-        .contentShape(Rectangle())
-        .onTapGesture(perform: action)
         .onHover { isHovering = $0 }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }
 
