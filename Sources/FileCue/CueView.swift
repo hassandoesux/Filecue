@@ -579,7 +579,8 @@ struct AIStatusCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-        } else if model.aiMode == .privateAI && model.ai.status != .checking {
+        } else if model.aiMode == .privateAI && model.ai.status != .checking && !model.ai.status.isReady {
+            // Only shown while something needs attention: downloading, starting or not set up.
             let status = model.ai.status
             let ready = status.isReady
             Button {

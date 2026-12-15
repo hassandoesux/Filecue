@@ -83,7 +83,6 @@ struct WindowToolbar: ToolbarContent {
             if model.currentFolder != nil && model.searchText.isEmpty {
                 ViewModePicker()
             }
-            PrivacyBadge()
             Button { model.showPreview.toggle() } label: { Label("Inspector", systemImage: "sidebar.trailing") }
                 .help(model.showPreview ? "Hide the inspector" : "Show the inspector")
                 .disabled(!model.destination.showsPreview && model.searchText.isEmpty)
