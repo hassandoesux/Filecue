@@ -77,3 +77,23 @@ jobs:
           name: screenshots
           path: build/screenshots
           retention-days: 14
+
+  # Same app from an Intel runner, so a build is available when Apple-silicon
+  # runners are out of capacity. The app is universal (Apple silicon and Intel).
+  build-intel:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test
+        run: |
+          swift build
+          swift test
+      - name: Build FileCue.app (Apple silicon and Intel)
+        run: scripts/build-app.sh universal
+      - name: Zip the app
+        run: ditto -c -k --keepParent build/FileCue.app build/FileCue.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FileCue-app-from-intel-runner
+          path: build/FileCue.zip
+          retention-days: 30
